@@ -1,0 +1,12 @@
+// 座標値を3桁ずつ表記
+JoeyDialog/start/background.bmp		// 背景
+JoeyDialog/start/shadow.yga		000047	// 背景
+JoeyDialog/start/character.bmp		000000	// 遊戯
+null.bmp	0			// 目中
+null.bmp	0			// 目大
+JoeyDialog/start/reaction1.bmp		206208	// 口中
+JoeyDialog/start/reaction2.bmp		206208	// 口大
+JoeyDialog/start/dialog_1.bmp		320022	// セリフ
+JoeyDialog/start/dialog_2.bmp		320022	// セリフ
+JoeyDialog/start/dialog_3.bmp		320022	// セリフ
+

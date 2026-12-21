@@ -1,0 +1,17 @@
+JoeyReaction/reaction06.bmp	200040	// キャラ,表示位置
+null.bmp	000000	// コマ左上座標
+null.bmp	580070	// コマ右上座標
+null.bmp	000460	// コマ左下座標
+null.bmp	580409	// コマ右下座標
+
+null.bmp	1	// 口アニメ
+JoeyReaction/reaction06_eyes1.bmp	331232
+null.bmp	
+null.bmp	7	// 切り替えアニメ
+JoeyReaction/reaction06_ase1.bmp	281216
+JoeyReaction/reaction06_ase2.bmp	283216
+JoeyReaction/reaction06_ase3.bmp	281223
+JoeyReaction/reaction06_ase4.bmp	274228
+JoeyReaction/reaction06_ase5.bmp	274264
+JoeyReaction/reaction06_ase6.bmp	272282
+JoeyReaction/reaction06_ase7.bmp	272298

@@ -1,0 +1,12 @@
+// プレイヤーWIN
+YugiDialog/win/background.bmp		1003		// BACK,セリフ種類数
+YugiDialog/win/shadow.yga			000000		// 影
+YugiDialog/win/you_win.yga			4		// 勝敗
+YugiDialog/win/character.bmp		000000		// YUGI
+YugiDialog/win/reaction_eyes1.bmp		184175		// 目中
+YugiDialog/win/reaction_eyes2.bmp		184175		// 目大
+YugiDialog/win/reaction_mouth1.bmp		226232		// 口中
+YugiDialog/win/reaction_mouth2.bmp		226232		// 口大
+YugiDialog/win/dialog_1.bmp			383010		// セリフ
+YugiDialog/win/dialog_2.bmp			383010		// セリフ
+YugiDialog/win/dialog_3.bmp			383010		// セリフ

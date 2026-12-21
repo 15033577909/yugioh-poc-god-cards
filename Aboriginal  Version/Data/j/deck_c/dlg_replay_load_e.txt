@@ -1,0 +1,2 @@
+replay/replay_l_1.bmp	95219	//	Export On
+replay/replay_l_2.bmp		//	Export Push

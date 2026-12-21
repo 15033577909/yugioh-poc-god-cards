@@ -1,0 +1,2 @@
+filter_small/name_1.bmp			//	Name On
+filter_small/name_2.bmp			//	Name Push

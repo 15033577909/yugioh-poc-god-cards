@@ -1,0 +1,47 @@
+#logo.bmp		// logo
+#team.bmp		// team
+#theme.bmp		// theme
+
+trial.bmp			// trial版
+trial.bmp			// jump版(未使用)
+
+title.bmp			// 製品版
+logo.bmp		120010	// タイトルロゴ
+
+menu_ani0.bmp		200320
+menu_ani1.bmp		200320
+menu_ani2.bmp
+menu_ani3.bmp
+menu_ani4.bmp
+menu_ani5.bmp
+menu_ani6.bmp
+
+menu_d_ani0.bmp	200320
+menu_d_ani1.bmp	200320
+menu_d_ani2.bmp
+menu_d_ani3.bmp
+menu_d_ani4.bmp
+menu_d_ani5.bmp
+menu_d_ani6.bmp
+
+//	拡張
+mask0.yga
+logo_m1.bmp		120010
+koutaku0.bmp
+mask0.yga
+logo_m2.bmp		150010
+koutaku0.bmp
+
+//	レベル
+d_lv0.bmp		334431
+d_lv_d1.bmp		26
+d_lv_d2.bmp
+d_lv_u1.bmp
+d_lv_u2.bmp
+lv_e_down.bmp		604433
+lv_e_up.bmp		604433
+
+//	LAN
+load_deck.bmp		200370	//	かばんメニュー
+loadon_this.bmp		040070	//	これ
+loadon_other.bmp	260070	//	あれ

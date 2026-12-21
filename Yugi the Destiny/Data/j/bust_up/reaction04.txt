@@ -1,0 +1,12 @@
+YugiReaction/reaction04.bmp	000100	// キャラ,表示位置
+null.bmp	028191	// コマ左上座標
+null.bmp	767039	// コマ右上座標
+null.bmp	028246	// コマ左下座標
+null.bmp	767246	// コマ右下座標
+
+null.bmp	2	// 眼アニメ種類
+YugiReaction/reaction04_eyes1.bmp	389117	// 眼,表示位置
+YugiReaction/reaction04_eyes2.bmp	389117	// 眼,表示位置
+null.bmp	2	// 眼アニメ種類
+YugiReaction/reaction04_eyes3.bmp	571091	// 眼,表示位置
+YugiReaction/reaction04_eyes4.bmp	571091	// 眼,表示位置

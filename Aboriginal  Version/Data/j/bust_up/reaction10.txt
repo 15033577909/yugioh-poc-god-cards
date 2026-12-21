@@ -1,0 +1,12 @@
+JoeyReaction/reaction10.bmp	400030	// キャラ,表示位置
+null.bmp	000000	// コマ左上座標
+null.bmp	287000	// コマ右上座標
+null.bmp	000536	// コマ左下座標
+null.bmp	287536	// コマ右下座標
+
+null.bmp	1001	// 口アニメ（抜きあり）
+JoeyReaction/reaction10_taki1.bmp	080175
+JoeyReaction/reaction10_taki2.bmp	080175
+null.bmp	13	// マスクスクロール
+JoeyReaction/reaction10_mask.bmp	0
+JoeyReaction/reaction10_haikei.bmp	0

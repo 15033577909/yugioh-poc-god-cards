@@ -1,0 +1,15 @@
+match_bord_e.bmp	// マーク座標種類(0:画像中心 1:左上 2:右上 3:左下 4:右下)
+
+// マーク
+pwin_m_e.bmp	179	// 自分勝ち、X
+cwin_m_e.bmp	103	// 敵勝ち、Y
+plose_m_e.bmp	003074	// 負け、Yずれ,Xpitch
+close_m_e.bmp	004074	// 負け、Xずれ,Ypitch
+draw_m_e.bmp	004074	// 引き分け、Xずれ,Ypitch
+// 結果
+match_WIN_e.yga
+match_LOSE_e.yga
+match_DRAW_e.yga
+// 城之内拡張
+match_bo_l.bmp	009302
+match_bo_r.bmp	364302

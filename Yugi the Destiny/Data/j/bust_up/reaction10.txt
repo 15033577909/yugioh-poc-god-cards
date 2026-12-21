@@ -1,0 +1,12 @@
+YugiReaction/reaction10.bmp	000100	// キャラ,表示位置
+null.bmp	023007	// コマ左上座標
+null.bmp	778177	// コマ右上座標
+null.bmp	023089	// コマ左下座標
+null.bmp	778389	// コマ右下座標
+
+null.bmp	2	// 左眼アニメ種類
+YugiReaction/reaction10_eyes1.bmp	372115	// 左眼,表示位置
+YugiReaction/reaction10_eyes2.bmp	363121	// 左眼,表示位置
+null.bmp	2	// 右眼アニメ種類
+YugiReaction/reaction10_eyes3.bmp	534146	// 右眼,表示位置
+YugiReaction/reaction10_eyes4.bmp	533149	// 右眼,表示位置

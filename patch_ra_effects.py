@@ -1,0 +1,1693 @@
+"""
+太阳神的翼神龙（原作版）效果补丁
+- 增加翼神龙(卡号 0x778/1912，槽位1110)的3祭品 UI/AI 支持
+- 魔陷取对象免疫：0x5EA300 改跳转到扩展 BLOCK2，原天空龙/巨神兵判定基础上加入 1912
+- 召唤数值：玩家选第3只祭品时捕获3只祭品原本攻/守合计；战斗伤害计算钩子(0x56F27F)对翼神龙套用
+- 神之火焰：自己主要阶段真实左键点击场上翼神龙 -> 进入选对象状态(原生发动动画+光圈)
+  再点击对方场上表侧怪兽 -> 支付1000LP 并行 0x79 破坏送墓
+- 所有新代码放入 .obk 段空闲区 0xA5E400~0xA5FFFF，不覆盖巨神兵/天空龙已有代码
+"""
+import os, struct, shutil
+from keystone import Ks, KS_ARCH_X86, KS_MODE_32
+
+ROOT = r"C:\Yu-Gi-Oh! Power of Chaos 20th Anniversary"
+GAMES = ["Joey the Passion", "Yugi the Destiny"]
+
+EXT_SEC_RVA = 0x65E000
+EXT_SEC_VA = 0xA5E000
+EXT_SEC_SIZE = 0x1000
+
+# 已有函数/变量
+SHOW_KOOKA_VA = 0xA5E200
+IS_LBUT_DOWN_VA = 0xA5E300
+TRAP_LOOKUP_VA = EXT_SEC_VA + 0x345
+HELP_STUB_OLD_VA = 0xA5E000
+HL_ADD_VA = 0x5EAB20
+HL_DEL_VA = 0x5EAB40
+LOG13_VA = 0x5EAB60
+LOG_VA = 0x5EA500
+ENQ_VA = 0x5B9170
+SOUND_VA = 0x44EF40
+SLOT2ID_VA = 0x4022E0
+MAIN_OBELISK_VA = 0x5EAD90
+BLOCK_OLD_VA = 0x5EA300
+H1_VA = 0x5EA3A0
+
+ACTIVE_PLAYER = 0xA54E5C
+PHASE_WORD = 0xA577FA
+FIELD_BASE = 0xA55D74
+FIELD_P1_BASE = 0xA56AB8
+FIELD_ZONE_STRIDE = 0x90
+FIELD_OWNER_STRIDE = 0xD44
+CLICK_OWNER = 0xA55044
+CLICK_BASE = 0xA55048
+CLICK_ZONE = 0xA5504C
+HELP_ID_GLOBAL = 0x5EBEE4
+PACK_SEL = 0xA55080
+CARD_SEL_A57802 = 0xA57802
+LP_P1 = 0xA56AA8
+RA_ID = 0x778
+RA_SLOT = 0x456
+
+# 钩子点
+HELP_HOOK_OFF = 0x5E240; HELP_HOOK_VA = 0x400000 + HELP_HOOK_OFF
+MAIN_HOOK_OFF = 0x1752F3; MAIN_HOOK_VA = 0x400000 + MAIN_HOOK_OFF
+R_HOOK_OFF = 0x16F27F; R_HOOK_VA = 0x400000 + R_HOOK_OFF
+PLACE_OFF = 0x168765; PLACE_VA_HOOK = 0x400000 + PLACE_OFF
+UI_FINAL_VA = 0x5EA800
+UI_STATE14_VA = 0x5EA880
+AI_BRANCH_VA = EXT_SEC_VA + 0x978
+AI_BRANCH_HOOK_OFF = 0x1B7049
+AI_BRANCH_HOOK_VA = 0x400000 + AI_BRANCH_HOOK_OFF
+AI_PACK_VA = 0x5EAB80
+HL_ADD_CODE = bytes.fromhex("9c6089c383e3078b154850a50001da526a01e869c1e9ff83c408619dc3")
+HL_DEL_CODE = bytes.fromhex("9c6089c383e3078b154850a50001da526a01e869c1e9ff83c408619dc3")
+
+# .obk 新布局（必须避开旧代码洞 0x5EA600 的 AI 日志桩和 0x5EA780 的怪兽召唤检查跳板）
+BLOCK2_VA = EXT_SEC_VA + 0x400
+CLEAR_RA_VA = EXT_SEC_VA + 0x4B0
+VARS_VA = EXT_SEC_VA + 0x500
+RA_MODE = VARS_VA + 0x00
+RA_ZONE = VARS_VA + 0x04
+RA_MARK = VARS_VA + 0x08
+RA_ATAK = VARS_VA + 0x0C
+RA_ADEV = VARS_VA + 0x10
+RA_ACTIVE = VARS_VA + 0x14
+RA_OWNER = VARS_VA + 0x18
+RA_NORMAL = VARS_VA + 0x1C
+REVIVED_MASK = VARS_VA + 0x20
+RA_MOUSE_PREV = VARS_VA + 0x24
+TRAP_GUARD = VARS_VA + 0x28
+POLL_VA = 0x5EAF20
+# 0x5D9F00..0x5D9F27 是旧巨神兵/天空龙钩子使用的战斗记录数组，绝不能覆盖；
+# 点击入口拆成：0x5D9ED0 前置过滤(≤0x30B) -> 0x5D9F28 跳板(5B) -> .obk 0xFB4 主体(≤76B)
+RA_CLICK_A_VA = 0x5D9ED0
+RA_CLICK_TRAMP_VA = 0x5D9F28
+RA_CLICK_VA = EXT_SEC_VA + 0xFB4
+POLL_HOOK_VA = 0x4940D0
+POLL_HOOK_OFF = POLL_HOOK_VA - 0x400000
+CAPTURE_VA = EXT_SEC_VA + 0x530
+START_RA_VA = EXT_SEC_VA + 0x610
+KEEP_RA_VA = EXT_SEC_VA + 0x670
+FIRE_RA_VA = EXT_SEC_VA + 0x690
+SPECIAL_HELPER_VA = EXT_SEC_VA + 0x728
+R2_VA = EXT_SEC_VA + 0x7C8
+AI_BRANCH_VA = EXT_SEC_VA + 0x978
+HELP_NEW_VA = EXT_SEC_VA + 0xAA0
+END_HELPER_VA = EXT_SEC_VA + 0xC60
+MAIN_DISP_VA = EXT_SEC_VA + 0xDA0
+PLACE_RA_VA = EXT_SEC_VA + 0xE80
+ENQ_WRAP_VA = EXT_SEC_VA + 0xF28
+TRAP_FILTER_VA = EXT_SEC_VA + 0x11E
+HUD_SYNC_VA = EXT_SEC_VA + 0x2BE
+
+def asm(code, va):
+    ks = Ks(KS_ARCH_X86, KS_MODE_32)
+    enc, _ = ks.asm(code, va)
+    return bytes(enc)
+
+def block2_code():
+    return f"""
+        pushad
+        mov dword ptr [esp+0x1c], 0
+        test ecx, ecx
+        jz B2_out
+        movzx eax, word ptr [ecx]
+        and eax, 0xfff
+        push eax
+        call 0x402740
+        add esp, 4
+        cmp ax, 8
+        jne B2_out
+    B2_type_ok:
+        movzx eax, dl
+        cmp eax, 2
+        jae B2_out
+        movzx esi, dh
+        cmp esi, 5
+        jae B2_out
+        imul eax, eax, 0xD44
+        imul esi, esi, 0x90
+        add eax, esi
+        lea edi, [eax + 0xA55D74]
+        movzx eax, word ptr [edi]
+        and eax, 0xfff
+        jz B2_out
+        cmp eax, 0xfff
+        je B2_out
+        test byte ptr [edi+6], 2
+        jz B2_out
+        push eax
+        call 0x4022e0
+        add esp, 4
+        and eax, 0xffff
+        cmp eax, 2515
+        je B2_hit
+        cmp eax, 1910
+        je B2_hit
+        cmp eax, 1912
+        je B2_hit
+        jmp B2_out
+    B2_hit:
+        mov dword ptr [esp+0x1c], 1
+        movzx ebx, word ptr [edi]
+        and ebx, 0xfff
+        push 0
+        push ebx
+        push eax
+        push edx
+        push 5
+        call {hex(LOG_VA)}
+        add esp, 20
+    B2_out:
+        popad
+        ret
+    """
+
+def capture_code():
+    return f"""
+        pushfd
+        pushad
+        mov dword ptr [{hex(RA_ATAK)}], 0
+        mov dword ptr [{hex(RA_ADEV)}], 0
+        mov ebx, dword ptr [{hex(PACK_SEL)}]
+        mov eax, ebx
+        shr eax, 28
+        and eax, 1
+        mov edx, ebx
+        shr edx, 16
+        and edx, 7
+        call CAP_ADD
+        mov eax, dword ptr [{hex(PACK_SEL)}]
+        shr eax, 29
+        and eax, 1
+        mov edx, dword ptr [{hex(PACK_SEL)}]
+        shr edx, 19
+        and edx, 7
+        call CAP_ADD
+        mov eax, dword ptr [{hex(CLICK_OWNER)}]
+        and eax, 1
+        mov edx, dword ptr [{hex(CLICK_ZONE)}]
+        and edx, 7
+        call CAP_ADD
+        mov dword ptr [{hex(RA_ACTIVE)}], 1
+        mov dword ptr [{hex(RA_OWNER)}], 1
+        mov dword ptr [{hex(RA_NORMAL)}], 1
+        popad
+        popfd
+        ret
+    CAP_ADD:
+        pushad
+        imul eax, eax, {hex(FIELD_OWNER_STRIDE)}
+        imul edx, edx, {hex(FIELD_ZONE_STRIDE)}
+        lea edi, [eax + edx + {hex(FIELD_BASE)}]
+        movzx esi, word ptr [edi]
+        and esi, 0xfff
+        test esi, esi
+        jz CAP_DONE
+        cmp esi, 0xfff
+        je CAP_DONE
+        push esi
+        call 0x4027b0
+        add esp, 4
+        and eax, 0xffff
+        add dword ptr [{hex(RA_ATAK)}], eax
+        push esi
+        call 0x402800
+        add esp, 4
+        and eax, 0xffff
+        add dword ptr [{hex(RA_ADEV)}], eax
+    CAP_DONE:
+        popad
+        ret
+    """
+
+def r2_code():
+    return f"""
+        pushad
+        movzx eax, word ptr [ebp]
+        and eax, 0xfff
+        jz R2_DONE
+        cmp eax, 0xfff
+        je R2_DONE
+        push eax
+        call {hex(SLOT2ID_VA)}
+        add esp, 4
+        and eax, 0xffff
+        cmp eax, {hex(RA_ID)}
+        jne R2_SLIFER
+        cmp dword ptr [{hex(RA_ACTIVE)}], 0
+        je R2_DONE
+        mov edx, dword ptr [esp+0x64]
+        and edx, 1
+        cmp edx, dword ptr [{hex(RA_OWNER)}]
+        jne R2_DONE
+        mov eax, dword ptr [{hex(RA_ATAK)}]
+        mov dword ptr [ebp+4], eax
+        mov eax, dword ptr [{hex(RA_ADEV)}]
+        mov dword ptr [ebp+8], eax
+        jmp R2_DONE
+    R2_SLIFER:
+        movzx eax, word ptr [ebp]
+        and eax, 0xfff
+        z2:
+        mov ecx, dword ptr [esp+0x68]
+        cmp ecx, 5
+        jae R2_DONE
+        mov edx, dword ptr [esp+0x64]
+        and edx, 1
+        imul esi, edx, 0xD44
+        imul ecx, ecx, 0x90
+        add esi, ecx
+        add esi, 0xA55D74
+        movzx ecx, word ptr [esi]
+        and ecx, 0xfff
+        cmp ecx, eax
+        jne R2_DONE
+        test byte ptr [esi+6], 2
+        jz R2_DONE
+        imul edx, edx, 5
+        mov ecx, dword ptr [esp+0x68]
+        add edx, ecx
+        mov edi, dword ptr [0x5D9F00 + edx*4]
+        mov ecx, edi
+        and ecx, 0xfff
+        cmp ecx, eax
+        jne R2_DONE
+        movzx eax, word ptr [esi+4]
+        mov ecx, edi
+        shr ecx, 12
+        and ecx, 0xffff
+        cmp ecx, eax
+        jne R2_DONE
+        test edi, 0x40000000
+        jnz R2_DONE
+        test edi, 0x10000000
+        jz R2_SDEF
+        sub dword ptr [ebp+4], 2000
+        cmp dword ptr [ebp+4], 0
+        jg R2_SDEF
+        mov dword ptr [ebp+4], 0
+        jmp R2_SDEST
+    R2_SDEF:
+        test edi, 0x20000000
+        jz R2_DONE
+        sub dword ptr [ebp+8], 2000
+        cmp dword ptr [ebp+8], 0
+        jg R2_DONE
+        mov dword ptr [ebp+8], 0
+    R2_SDEST:
+        or edi, 0x40000000
+        mov dword ptr [0x5D9F00 + edx*4], edi
+        mov edx, dword ptr [esp+0x68]
+        mov eax, dword ptr [esp+0x64]
+        and eax, 1
+        shl eax, 8
+        or edx, eax
+        mov ecx, dword ptr [ebp+4]
+        mov ebx, dword ptr [ebp+8]
+        movzx eax, word ptr [esi]
+        and eax, 0xfff
+        push edx
+        push ebx
+        push ecx
+        push eax
+        push 2
+        call {hex(LOG_VA)}
+        add esp, 20
+        mov eax, dword ptr [esp+0x64]
+        and eax, 1
+        movzx ecx, word ptr [esi+2]
+        mov edx, ecx
+        shr edx, 14
+        and edx, 1
+        and ecx, 1
+        xor edx, ecx
+        cmp edx, eax
+        setne dl
+        movzx edx, dl
+        add edx, 2
+        mov ecx, eax
+        shl ecx, 15
+        or ecx, 0x79
+        mov edi, dword ptr [esp+0x68]
+        push edx
+        push 1
+        push edi
+        push ecx
+        call {hex(ENQ_VA)}
+        add esp, 0x10
+    R2_DONE:
+        popad
+        pop edi
+        pop esi
+        pop ebp
+        pop ebx
+        add esp, 0x30
+        ret
+    """
+
+def clear_ra_code():
+    return f"""
+        pushfd
+        pushad
+        cmp dword ptr [{hex(RA_MODE)}], 0
+        je CR_DONE
+        mov eax, dword ptr [{hex(RA_ZONE)}]
+        and eax, 7
+        call {hex(HL_DEL_VA)}
+    CR_DONE:
+        mov dword ptr [{hex(RA_MODE)}], 0
+        mov dword ptr [{hex(RA_ZONE)}], -1
+        mov dword ptr [{hex(RA_MARK)}], 0
+        popad
+        popfd
+        ret
+    """
+
+def start_ra_code():
+    return f"""
+        pushfd
+        pushad
+        mov ebx, eax
+        and ebx, 7
+        call {hex(CLEAR_RA_VA)}
+        mov dword ptr [{hex(RA_MODE)}], 1
+        mov dword ptr [{hex(RA_ZONE)}], ebx
+        mov eax, dword ptr [{hex(PHASE_WORD)}]
+        mov dword ptr [{hex(RA_MARK)}], eax
+        mov eax, ebx
+        call {hex(HL_ADD_VA)}
+        mov eax, ebx
+        call {hex(SHOW_KOOKA_VA)}
+        push 1
+        call {hex(SOUND_VA)}
+        add esp, 4
+        mov eax, ebx
+        shl eax, 8
+        or eax, 2
+        mov ecx, 1
+        call {hex(LOG13_VA)}
+        popad
+        popfd
+        ret
+    """
+
+def keep_ra_code():
+    return f"""
+        pushfd
+        pushad
+        mov eax, dword ptr [{hex(RA_ZONE)}]
+        shl eax, 8
+        or eax, 2
+        mov ecx, 3
+        call {hex(LOG13_VA)}
+        popad
+        popfd
+        ret
+    """
+
+def fire_ra_code():
+    return f"""
+        pushfd
+        pushad
+        mov ebx, eax
+        and ebx, 7
+        movzx eax, word ptr [{hex(LP_P1)}]
+        cmp eax, 1000
+        jb FIRE_REJECT
+        sub word ptr [{hex(LP_P1)}], 1000
+        call {hex(HUD_SYNC_VA)}
+        imul eax, ebx, {hex(FIELD_ZONE_STRIDE)}
+        lea ebp, [eax + {hex(FIELD_BASE)}]
+        movzx edx, word ptr [ebp+2]
+        mov ecx, edx
+        shr ecx, 14
+        and ecx, 1
+        and edx, 1
+        xor ecx, edx
+        cmp ecx, 0
+        setne cl
+        movzx ecx, cl
+        add ecx, 2
+        push ecx
+        push 1
+        push ebx
+        push 0x79
+        call {hex(ENQ_VA)}
+        add esp, 0x10
+        push 0
+        push 0
+        push 0x200
+        mov eax, ebx
+        shl eax, 8
+        or eax, 2
+        push eax
+        push 10
+        call {hex(LOG_VA)}
+        add esp, 20
+        call {hex(CLEAR_RA_VA)}
+        push 1
+        call {hex(SOUND_VA)}
+        add esp, 4
+        popad
+        popfd
+        ret
+    FIRE_REJECT:
+        push 2
+        call {hex(SOUND_VA)}
+        add esp, 4
+        popad
+        popfd
+        ret
+    """
+
+def help_new_code():
+    return f"""
+        pushfd
+        pushad
+        cmp dword ptr [{hex(RA_MODE)}], 0
+        je NH_HELP4
+        movzx eax, byte ptr [{hex(ACTIVE_PLAYER)}]
+        and eax, 1
+        cmp eax, 1
+        jne NH_RA_CLEAR_TO4
+        mov eax, dword ptr [{hex(PHASE_WORD)}]
+        cmp eax, dword ptr [{hex(RA_MARK)}]
+        jne NH_RA_CLEAR_TO4
+        call {hex(IS_LBUT_DOWN_VA)}
+        test eax, eax
+        jz NH_HELP4
+        cmp dword ptr [{hex(CLICK_BASE)}], 0
+        jne NH_HELP4
+        mov ebp, dword ptr [{hex(CLICK_ZONE)}]
+        and ebp, 7
+        cmp ebp, 5
+        jae NH_HELP4
+        mov eax, dword ptr [{hex(CLICK_OWNER)}]
+        and eax, 1
+        test eax, eax
+        jnz NH_RA_OWNCLICK
+        imul ecx, ebp, {hex(FIELD_ZONE_STRIDE)}
+        lea ecx, [ecx + {hex(FIELD_BASE)}]
+        movzx edx, word ptr [ecx]
+        and edx, 0xfff
+        jz NH_HELP4
+        cmp edx, 0xfff
+        je NH_HELP4
+        test byte ptr [ecx+6], 2
+        jz NH_HELP4
+        mov eax, ebp
+        call {hex(FIRE_RA_VA)}
+        jmp NH_SUPPRESS
+    NH_RA_OWNCLICK:
+        cmp ebp, dword ptr [{hex(RA_ZONE)}]
+        jne NH_RA_OWNOTHER
+        mov eax, ebp
+        call {hex(KEEP_RA_VA)}
+        jmp NH_SUPPRESS
+    NH_RA_OWNOTHER:
+        mov eax, dword ptr [esp+40]
+        cmp eax, 4
+        jne NH_HELP4
+        push 2
+        call {hex(SOUND_VA)}
+        add esp, 4
+        jmp NH_SUPPRESS
+    NH_RA_CLEAR_TO4:
+        call {hex(CLEAR_RA_VA)}
+    NH_HELP4:
+        mov eax, dword ptr [esp+40]
+        cmp eax, 4
+        jne NH_ORIG_STUB
+        call {hex(IS_LBUT_DOWN_VA)}
+        test eax, eax
+        jz NH_ORIG_STUB
+        movzx eax, byte ptr [{hex(ACTIVE_PLAYER)}]
+        and eax, 1
+        cmp eax, 1
+        jne NH_ORIG_STUB
+        movzx eax, byte ptr [{hex(PHASE_WORD)}]
+        shr al, 1
+        and al, 7
+        cmp al, 2
+        je NH_PHASE_OK
+        cmp al, 4
+        jne NH_ORIG_STUB
+    NH_PHASE_OK:
+        mov eax, dword ptr [{hex(CLICK_OWNER)}]
+        and eax, 1
+        cmp eax, 1
+        jne NH_ORIG_STUB
+        cmp dword ptr [{hex(CLICK_BASE)}], 0
+        jne NH_ORIG_STUB
+        mov ebp, dword ptr [{hex(CLICK_ZONE)}]
+        and ebp, 7
+        cmp ebp, 5
+        jae NH_ORIG_STUB
+        imul ecx, ebp, {hex(FIELD_ZONE_STRIDE)}
+        lea ecx, [ecx + {hex(FIELD_P1_BASE)}]
+        movzx ebx, word ptr [ecx]
+        and ebx, 0xfff
+        jz NH_ORIG_STUB
+        cmp ebx, 0xfff
+        je NH_ORIG_STUB
+        test byte ptr [ecx+6], 2
+        jz NH_ORIG_STUB
+        push ebx
+        call {hex(SLOT2ID_VA)}
+        add esp, 4
+        and eax, 0xffff
+        cmp eax, {hex(RA_ID)}
+        jne NH_ORIG_STUB
+        cmp dword ptr [{hex(RA_MODE)}], 0
+        je NH_RA_START
+        mov eax, dword ptr [{hex(PHASE_WORD)}]
+        cmp eax, dword ptr [{hex(RA_MARK)}]
+        je NH_RA_DOKEEP
+        call {hex(CLEAR_RA_VA)}
+    NH_RA_START:
+        mov eax, ebp
+        call {hex(START_RA_VA)}
+        jmp NH_SUPPRESS
+    NH_RA_DOKEEP:
+        mov eax, ebp
+        call {hex(KEEP_RA_VA)}
+        jmp NH_SUPPRESS
+    NH_SUPPRESS:
+        popad
+        popfd
+        mov dword ptr [{hex(HELP_ID_GLOBAL)}], 0
+        mov eax, dword ptr [esp+4]
+        ret
+    NH_ORIG_STUB:
+        popad
+        popfd
+        jmp {hex(HELP_STUB_OLD_VA)}
+    """
+
+def main_disp_code():
+    return f"""
+        pushfd
+        pushad
+        movzx eax, byte ptr [{hex(ACTIVE_PLAYER)}]
+        and eax, 1
+        cmp eax, 1
+        jne MD_PASS
+        movzx eax, byte ptr [{hex(PHASE_WORD)}]
+        shr al, 1
+        and al, 7
+        cmp al, 2
+        je MD_PHASE_OK
+        cmp al, 4
+        jne MD_PASS
+    MD_PHASE_OK:
+        mov eax, dword ptr [{hex(CLICK_OWNER)}]
+        and eax, 1
+        cmp eax, 1
+        jne MD_PASS
+        cmp dword ptr [{hex(CLICK_BASE)}], 0
+        jne MD_PASS
+        mov ebp, dword ptr [{hex(CLICK_ZONE)}]
+        and ebp, 7
+        cmp ebp, 5
+        jae MD_PASS
+        imul ecx, ebp, {hex(FIELD_ZONE_STRIDE)}
+        lea ecx, [ecx + {hex(FIELD_P1_BASE)}]
+        movzx ebx, word ptr [ecx]
+        and ebx, 0xfff
+        jz MD_PASS
+        cmp ebx, 0xfff
+        je MD_PASS
+        test byte ptr [ecx+6], 2
+        jz MD_PASS
+        push ebx
+        call {hex(SLOT2ID_VA)}
+        add esp, 4
+        and eax, 0xffff
+        cmp eax, {hex(RA_ID)}
+        jne MD_PASS
+        cmp dword ptr [{hex(RA_MODE)}], 0
+        je MD_START
+        mov eax, dword ptr [{hex(PHASE_WORD)}]
+        cmp eax, dword ptr [{hex(RA_MARK)}]
+        je MD_KEEP
+        call {hex(CLEAR_RA_VA)}
+    MD_START:
+        mov eax, ebp
+        call {hex(START_RA_VA)}
+        jmp MD_SKIP
+    MD_KEEP:
+        mov eax, ebp
+        call {hex(KEEP_RA_VA)}
+    MD_SKIP:
+        popad
+        popfd
+        add esp, 0x0c
+        pop ebp
+        pop edi
+        pop esi
+        mov eax, 1
+        pop ebx
+        add esp, 8
+        ret
+    MD_PASS:
+        popad
+        popfd
+        jmp {hex(MAIN_OBELISK_VA)}
+    """
+
+def ui_final_code():
+    return """
+        mov cl, byte ptr [0xA57808]
+        movzx ecx, cl
+        mov edx, dword ptr [0xA55080]
+        mov eax, edx
+        shr eax, 0x18
+        and eax, 0x0e
+        cmp eax, 6
+        jne UFH_15
+        mov ax, word ptr [0xA57802]
+        cmp ax, 0x3B7
+        je UFH_14
+        cmp ax, 0x454
+        je UFH_14
+        cmp ax, 0x456
+        je UFH_14
+    UFH_15:
+        or ch, 0x0f
+        jmp UFH_done
+    UFH_14:
+        or ch, 0x0e
+    UFH_done:
+        pop edi
+        pop esi
+        pop ebp
+        mov word ptr [0xA57808], cx
+        xor eax, eax
+        pop ebx
+        add esp, 0x234
+        ret
+    """
+
+def ui_state14_code():
+    return f"""
+        mov ax, word ptr [0xA57802]
+        cmp ax, 0x3B7
+        je U14_go
+        cmp ax, 0x454
+        je U14_go
+        cmp ax, 0x456
+        je U14_go
+        jmp 0x59EB6A
+    U14_go:
+        mov eax, dword ptr [0xA54E54]
+        test eax, 0x102
+        je U14_wait
+        call 0x486D20
+        jmp 0x59E635
+    U14_wait:
+        push 0xF000F0
+        call 0x5AA440
+        add esp, 4
+        test eax, eax
+        je U14_fail
+        mov dx, word ptr [0xA5780A]
+        mov eax, dword ptr [0xA5504C]
+        mov ecx, dword ptr [0xA55044]
+        push eax
+        shr edx, 8
+        and edx, 1
+        push ecx
+        push edx
+        call 0x56A0D0
+        add esp, 0xc
+        test eax, eax
+        jne U14_valid
+        mov eax, dword ptr [esp+0x24C]
+        test eax, eax
+        je U14_fail
+        mov dx, word ptr [0xA5780A]
+        mov eax, dword ptr [0xA5504C]
+        mov ecx, dword ptr [0xA55044]
+        push eax
+        shr edx, 8
+        and edx, 1
+        push ecx
+        push edx
+        call 0x56A140
+        add esp, 0xc
+        test eax, eax
+        je U14_fail
+    U14_valid:
+        mov eax, dword ptr [0xA55080]
+        mov ecx, eax
+        shr ecx, 0x1c
+        and ecx, 1
+        mov edx, dword ptr [0xA55044]
+        and edx, 1
+        cmp ecx, edx
+        jne U14_chk2
+        mov ecx, eax
+        shr ecx, 0x10
+        and ecx, 7
+        mov edx, dword ptr [0xA5504C]
+        and edx, 7
+        cmp ecx, edx
+        je U14_fail
+    U14_chk2:
+        mov ecx, eax
+        shr ecx, 0x1d
+        and ecx, 1
+        mov edx, dword ptr [0xA55044]
+        and edx, 1
+        cmp ecx, edx
+        jne U14_apply
+        mov ecx, eax
+        shr ecx, 0x13
+        and ecx, 7
+        mov edx, dword ptr [0xA5504C]
+        and edx, 7
+        cmp ecx, edx
+        je U14_fail
+    U14_apply:
+        mov ax, word ptr [0xA57802]
+        cmp ax, 0x456
+        jne U14_skip_cap
+        call {hex(CAPTURE_VA)}
+    U14_skip_cap:
+        call 0x5AA480
+        test eax, eax
+        je U14_fail
+        push 1
+        call 0x44EF40
+        mov ecx, dword ptr [0xA5504C]
+        mov edx, dword ptr [0xA55048]
+        mov eax, dword ptr [0xA55044]
+        add edx, ecx
+        push edx
+        push eax
+        call 0x486CA0
+        mov ecx, dword ptr [0xA55044]
+        mov edx, dword ptr [0xA5504C]
+        mov eax, dword ptr [0xA55080]
+        and ecx, 1
+        shl ecx, 0x08
+        and edx, 7
+        and eax, 0xB63FFFFF
+        or ecx, edx
+        or cl, 0x20
+        shl ecx, 0x16
+        or ecx, eax
+        mov dword ptr [0xA55080], ecx
+        add esp, 0xc
+        jmp 0x59E74A
+    U14_fail:
+        jmp 0x59EB73
+    """
+
+def ai_branch_code():
+    return """
+        cmp eax, 6
+        ja AIB_high
+        jmp 0x5B704F
+    AIB_high:
+        cmp di, 0x3B7
+        je AIB_god
+        cmp di, 0x454
+        je AIB_god
+        cmp di, 0x456
+        je AIB_god
+        mov dword ptr [0x5EAF00], -1
+        jmp 0x5B7123
+    AIB_god:
+        push 0
+        push edi
+        push -1
+        push esi
+        call 0x5AECE0
+        add esp, 0x10
+        mov ebx, eax
+        cmp eax, -1
+        je 0x5B7279
+        push 0
+        push edi
+        push ebx
+        push esi
+        call 0x5AECE0
+        add esp, 0x10
+        cmp eax, -1
+        je 0x5B7279
+        mov dword ptr [esp+0x18], eax
+        mov dword ptr [0x5EAF00], -1
+        push 0
+        push edi
+        push eax
+        push esi
+        call 0x5AECE0
+        add esp, 0x10
+        cmp eax, -1
+        je 0x5B7279
+        cmp eax, ebx
+        je AIB_scan
+        cmp eax, dword ptr [esp+0x18]
+        je AIB_scan
+        jmp AIB_have3
+    AIB_scan:
+        mov eax, ebx
+        and eax, 0xff
+        mov dword ptr [0x5EAF04], eax
+        mov dword ptr [0x5EAF08], 0
+    AIB_loop:
+        mov ecx, dword ptr [0x5EAF08]
+        cmp ecx, 5
+        jge 0x5B7279
+        mov eax, dword ptr [0x5EAF04]
+        and eax, 1
+        imul eax, eax, 0xD44
+        imul edx, ecx, 0x90
+        add eax, edx
+        movzx edx, word ptr [eax + 0xA55D74]
+        and edx, 0xFFF
+        je AIB_next
+        mov eax, ecx
+        shl eax, 8
+        or eax, dword ptr [0x5EAF04]
+        cmp eax, ebx
+        je AIB_next
+        cmp eax, dword ptr [esp+0x18]
+        je AIB_next
+        mov dword ptr [0x5EAF0C], eax
+        push ecx
+        push dword ptr [0x5EAF04]
+        push esi
+        call 0x56A0D0
+        add esp, 0x0C
+        test eax, eax
+        je AIB_next
+        mov eax, dword ptr [0x5EAF0C]
+        jmp AIB_have3
+    AIB_next:
+        inc dword ptr [0x5EAF08]
+        jmp AIB_loop
+    AIB_have3:
+        mov dword ptr [0x5EAF00], eax
+        mov eax, dword ptr [esp+0x18]
+        jmp 0x5B7159
+    """
+
+def place_ra_code():
+    return f"""
+        pushfd
+        pushad
+        mov eax, ebp
+        and eax, 1
+        mov edi, esi
+        mov esi, eax
+        call 0x5D9B40
+        mov edi, dword ptr [esp+4]
+        movzx eax, word ptr [edi]
+        and eax, 0xfff
+        jz PL_DONE
+        cmp eax, 0xfff
+        je PL_DONE
+        push eax
+        call {hex(SLOT2ID_VA)}
+        add esp, 4
+        and eax, 0xffff
+        cmp eax, {hex(RA_ID)}
+        jne PL_DONE
+        mov eax, dword ptr [esp+8]
+        and eax, 1
+        cmp eax, 1
+        jne PL_DONE
+        cmp dword ptr [{hex(RA_NORMAL)}], 0
+        je PL_SPECIAL
+        mov dword ptr [{hex(RA_NORMAL)}], 0
+        jmp PL_DONE
+    PL_SPECIAL:
+        movzx eax, word ptr [{hex(LP_P1)}]
+        cmp eax, 1
+        jbe PL_DONE
+        sub eax, 1
+        mov dword ptr [{hex(RA_ATAK)}], eax
+        mov dword ptr [{hex(RA_ADEV)}], eax
+        mov dword ptr [{hex(RA_ACTIVE)}], 1
+        mov dword ptr [{hex(RA_OWNER)}], 1
+        mov word ptr [{hex(LP_P1)}], 1
+        call {hex(HUD_SYNC_VA)}
+    PL_DONE:
+        popad
+        popfd
+        mov eax, dword ptr [edx]
+        shr eax, 0xc
+        jmp 0x56876A
+    """
+
+def poll_ra_code():
+    """主循环每帧轮询：翼神龙已点选时，检测真实左键刚按下并点击对方表侧怪兽，支付1000LP并破坏。"""
+    return f"""
+        pushad
+        cmp byte ptr [{hex(RA_MODE)}], 0
+        jne PR_ACTIVE
+        call {hex(IS_LBUT_DOWN_VA)}
+        test eax, eax
+        jz PR_IDLE_UP
+        cmp byte ptr [{hex(RA_MOUSE_PREV)}], 0
+        jne PR_DONE
+        mov byte ptr [{hex(RA_MOUSE_PREV)}], 1
+        call {hex(RA_CLICK_VA)}
+        jmp PR_DONE
+    PR_IDLE_UP:
+        mov byte ptr [{hex(RA_MOUSE_PREV)}], 0
+        jmp PR_DONE
+    PR_ACTIVE:
+        test byte ptr [{hex(ACTIVE_PLAYER)}], 1
+        jz PR_CLEAR
+        mov eax, dword ptr [{hex(PHASE_WORD)}]
+        cmp eax, dword ptr [{hex(RA_MARK)}]
+        jne PR_CLEAR
+        call {hex(IS_LBUT_DOWN_VA)}
+        test eax, eax
+        jnz PR_DOWN
+        mov byte ptr [{hex(RA_MOUSE_PREV)}], 0
+        jmp PR_DONE
+    PR_DOWN:
+        cmp byte ptr [{hex(RA_MOUSE_PREV)}], 0
+        jne PR_DONE
+        mov byte ptr [{hex(RA_MOUSE_PREV)}], 1
+        mov eax, dword ptr [{hex(CLICK_OWNER)}]
+        and eax, 1
+        test eax, eax
+        jnz PR_DONE
+        cmp dword ptr [{hex(CLICK_BASE)}], 0
+        jne PR_DONE
+        mov ebp, dword ptr [{hex(CLICK_ZONE)}]
+        and ebp, 7
+        cmp ebp, 5
+        jae PR_DONE
+        imul ecx, ebp, {hex(FIELD_ZONE_STRIDE)}
+        lea ecx, [ecx + {hex(FIELD_BASE)}]
+        movzx edx, word ptr [ecx]
+        and edx, 0xfff
+        jz PR_DONE
+        cmp edx, 0xfff
+        je PR_DONE
+        test byte ptr [ecx + 6], 2
+        jz PR_DONE
+        mov eax, ebp
+        call {hex(FIRE_RA_VA)}
+        jmp PR_DONE
+    PR_CLEAR:
+        call {hex(CLEAR_RA_VA)}
+    PR_DONE:
+        popad
+        push ecx
+        mov eax, dword ptr [0x5f3498]
+        jmp 0x4940d6
+    """
+
+def ra_click_start_code():
+    """轮询发现玩家在主要阶段点自己场上翼神龙时，不依赖原生换位合法性检查，
+    直接进入翼神龙主动效果选对象状态（解决召唤当回合点它提示不能变更攻击状态）。
+    前置过滤放在 0x5D9ED0（避开 0x5D9F00 战斗记录数组），主体放在 .obk 0xFB4。"""
+    return f"""
+        test byte ptr [{hex(ACTIVE_PLAYER)}], 1
+        jz RC_RET
+        mov eax, dword ptr [{hex(PHASE_WORD)}]
+        shr al, 1
+        and al, 7
+        cmp al, 2
+        je RC_OK
+        cmp al, 4
+        jne RC_RET
+    RC_OK:
+        test byte ptr [{hex(CLICK_OWNER)}], 1
+        jz RC_RET
+        cmp dword ptr [{hex(CLICK_BASE)}], 0
+        jne RC_RET
+        jmp {hex(RA_CLICK_TRAMP_VA)}
+    RC_RET:
+        ret
+    """
+
+def ra_click_body_code():
+    return f"""
+        mov ebx, dword ptr [{hex(CLICK_ZONE)}]
+        and ebx, 7
+        cmp ebx, 5
+        jae RB_RET
+        imul ecx, ebx, {hex(FIELD_ZONE_STRIDE)}
+        lea ecx, [ecx + {hex(FIELD_P1_BASE)}]
+        movzx edx, word ptr [ecx]
+        and edx, 0xfff
+        cmp edx, {hex(RA_SLOT)}
+        jne RB_RET
+        test byte ptr [ecx + 6], 2
+        jz RB_RET
+        mov eax, ebx
+        call {hex(START_RA_VA)}
+    RB_RET:
+        ret
+    """
+
+def hud_sync_code():
+    """把玩家实际 LP_P1 立刻同步到原生 LP 显示对象的 +0x24 渲染值，并清空残余滚动动画。
+    原生显示对象不是每帧从 LP_P1 取值，而是绘制 [UI+0xe68] 两个 0x40 对象中的 +0x24；
+    其中 +0x20==1 的是玩家生命值显示对象。只改 LP_P1 会让界面数字停在旧值。"""
+    return f"""
+        pushad
+        mov eax, dword ptr [0x5F300C]
+        test eax, eax
+        jz HS_DONE
+        lea esi, [eax + 0x9EC]
+        mov ecx, 2
+    HS_LOOP:
+        cmp dword ptr [esi + 0x20], 1
+        je HS_FOUND
+        add esi, 0x40
+        dec ecx
+        jnz HS_LOOP
+        jmp HS_DONE
+    HS_FOUND:
+        movzx edx, word ptr [{hex(LP_P1)}]
+        mov dword ptr [esi + 0x24], edx
+        xor eax, eax
+        mov dword ptr [esi + 0x28], eax
+        mov byte ptr [esi + 0x30], al
+        mov dword ptr [esi + 0x34], 0x100
+        mov dword ptr [esi + 0x3C], eax
+    HS_DONE:
+        popad
+        ret
+    """
+
+def trap_lookup_code():
+    """把动作 0x72 传入的 cardID 反查成卡槽号，再调用 0x402740(槽位) 返回卡牌类型。
+    0x402740/0x4025f0 只接受卡槽号(0..0x45a)；直接传 cardID 会越界读 CARD_Prop 表导致崩溃。"""
+    return """
+        mov ebx, eax
+        cld
+        push 0
+        call 0x4022e0
+        pop ecx
+        mov ecx, 0x5f2448
+        call 0x542220
+        mov edi, eax
+        mov ecx, 0x45b
+        mov eax, ebx
+        repne scasw
+        jne TL_NOT_FOUND
+        mov eax, 0x45a
+        sub eax, ecx
+        push eax
+        call 0x402740
+        add esp, 4
+        ret
+    TL_NOT_FOUND:
+        xor eax, eax
+        ret
+    """
+
+def trap_filter_code():
+    """陷阱卡效果结算后若直接入队 0x79 破坏动作（如激流葬/反射镜力），
+    在 ENQ 入口拦截对表侧三幻神所在格的 0x79；ECX=动作, EDX=卡实例。返回 EAX=1 表示丢弃该动作。"""
+    return f"""
+        pushad
+        mov dword ptr [esp+0x1c], 0
+        mov ecx, dword ptr [esp+0x18]
+        mov eax, ecx
+        and eax, 0x7fff
+        cmp eax, 0x72
+        je TF_TRAP72
+        cmp eax, 0x79
+        je TF_DESTROY
+        cmp eax, 0x8
+        je TF_OUT
+        mov dword ptr [{hex(TRAP_GUARD)}], 0
+        jmp TF_OUT
+    TF_TRAP72:
+        movzx eax, word ptr [esp+0x14]
+        call {hex(TRAP_LOOKUP_VA)}
+        cmp eax, 8
+        jne TF_CLR
+        mov dword ptr [{hex(TRAP_GUARD)}], 1
+        jmp TF_OUT
+    TF_CLR:
+        mov dword ptr [{hex(TRAP_GUARD)}], 0
+        jmp TF_OUT
+    TF_DESTROY:
+        cmp dword ptr [{hex(TRAP_GUARD)}], 0
+        je TF_OUT
+        mov edx, dword ptr [esp+0x14]
+        and edx, 7
+        cmp edx, 5
+        jae TF_OUT
+        mov eax, dword ptr [esp+0x18]
+        shr eax, 15
+        and eax, 1
+        imul ecx, eax, {hex(FIELD_OWNER_STRIDE)}
+        imul esi, edx, {hex(FIELD_ZONE_STRIDE)}
+        lea edi, [ecx + esi + {hex(FIELD_BASE)}]
+        movzx esi, word ptr [edi]
+        and esi, 0xfff
+        jz TF_OUT
+        cmp esi, 0xfff
+        je TF_OUT
+        test byte ptr [edi+6], 2
+        jz TF_OUT
+        push esi
+        call {hex(SLOT2ID_VA)}
+        add esp, 4
+        and eax, 0xffff
+        cmp eax, 0x9d3
+        je TF_SUPPRESS
+        cmp eax, 0x776
+        je TF_SUPPRESS
+        cmp eax, 0x778
+        jne TF_OUT
+    TF_SUPPRESS:
+        mov dword ptr [esp+0x1c], 1
+    TF_OUT:
+        popad
+        ret
+    """
+
+def build_all():
+    blobs = {}
+    blobs[TRAP_FILTER_VA] = asm(trap_filter_code(), TRAP_FILTER_VA)
+    blobs[TRAP_LOOKUP_VA] = asm(trap_lookup_code(), TRAP_LOOKUP_VA)
+    blobs[BLOCK2_VA] = asm(block2_code(), BLOCK2_VA)
+    blobs[CAPTURE_VA] = asm(capture_code(), CAPTURE_VA)
+    blobs[R2_VA] = asm(r2_code(), R2_VA)
+    blobs[SPECIAL_HELPER_VA] = asm(special_helper_code(), SPECIAL_HELPER_VA)
+    blobs[END_HELPER_VA] = asm(end_helper_code(), END_HELPER_VA)
+    blobs[CLEAR_RA_VA] = asm(clear_ra_code(), CLEAR_RA_VA)
+    blobs[START_RA_VA] = asm(start_ra_code(), START_RA_VA)
+    blobs[KEEP_RA_VA] = asm(keep_ra_code(), KEEP_RA_VA)
+    blobs[FIRE_RA_VA] = asm(fire_ra_code(), FIRE_RA_VA)
+    blobs[HELP_NEW_VA] = asm(help_new_code(), HELP_NEW_VA)
+    blobs[MAIN_DISP_VA] = asm(main_disp_code(), MAIN_DISP_VA)
+    blobs[PLACE_RA_VA] = asm(place_ra_code(), PLACE_RA_VA)
+    blobs[ENQ_WRAP_VA] = asm(enq_wrapper_code(), ENQ_WRAP_VA)
+    blobs[UI_FINAL_VA] = asm(ui_final_code(), UI_FINAL_VA)
+    blobs[UI_STATE14_VA] = asm(ui_state14_code(), UI_STATE14_VA)
+    blobs[AI_BRANCH_VA] = asm(ai_branch_code(), AI_BRANCH_VA)
+    blobs[POLL_VA] = asm(poll_ra_code(), POLL_VA)
+    blobs[RA_CLICK_A_VA] = asm(ra_click_start_code(), RA_CLICK_A_VA)
+    blobs[RA_CLICK_TRAMP_VA] = jmp_bytes(RA_CLICK_TRAMP_VA, RA_CLICK_VA, 5)
+    blobs[RA_CLICK_VA] = asm(ra_click_body_code(), RA_CLICK_VA)
+    blobs[HUD_SYNC_VA] = asm(hud_sync_code(), HUD_SYNC_VA)
+    assert len(blobs[TRAP_FILTER_VA]) <= EXT_SEC_VA + 0x200 - TRAP_FILTER_VA, len(blobs[TRAP_FILTER_VA])
+    assert len(blobs[TRAP_LOOKUP_VA]) <= 0x380 - 0x345, len(blobs[TRAP_LOOKUP_VA])
+    assert len(blobs[HUD_SYNC_VA]) <= EXT_SEC_VA + 0x300 - HUD_SYNC_VA, len(blobs[HUD_SYNC_VA])
+    assert len(blobs[POLL_VA]) <= 0x5EB000 - POLL_VA, len(blobs[POLL_VA])
+    assert len(blobs[RA_CLICK_A_VA]) <= RA_CLICK_TRAMP_VA - RA_CLICK_A_VA, len(blobs[RA_CLICK_A_VA])
+    assert len(blobs[RA_CLICK_TRAMP_VA]) <= 0x5D9F40 - RA_CLICK_TRAMP_VA
+    assert len(blobs[RA_CLICK_VA]) <= EXT_SEC_VA + EXT_SEC_SIZE - RA_CLICK_VA, len(blobs[RA_CLICK_VA])
+    # .obk 内所有块不能互相重叠，也不能压到 VARS_VA 的变量区
+    ext = sorted((va, va + len(b), len(b)) for va, b in blobs.items() if va >= EXT_SEC_VA)
+    for i, (va, end, ln) in enumerate(ext):
+        assert end <= EXT_SEC_VA + EXT_SEC_SIZE, hex(end)
+        assert end <= VARS_VA or va >= VARS_VA + 0x2c, ('VARS overlap', hex(va), hex(end))
+        if i:
+            assert ext[i - 1][1] <= va, ('blob overlap', hex(ext[i - 1][1]), hex(va))
+    return blobs
+
+def jmp_bytes(src_va, dst_va, n=5):
+    return b'\xe9' + struct.pack('<i', dst_va - (src_va + 5)) + b'\x90' * (n - 5)
+
+MASK_FILTER_VA = 0x5EAA00
+MASK_FILTER_HOOK_VA = 0x576940
+MASK_FILTER_HOOK_OFF = MASK_FILTER_HOOK_VA - 0x400000
+MASK_FILTER_RETURN_VA = 0x576948
+
+def mask_filter_code():
+    """钩住通用效果目标结算 0x576940：若效果卡是魔法/陷阱，则从目标掩码中剔除三幻神所在格。
+    覆盖雷击等不取对象的全场魔法/陷阱破坏。"""
+    return asm(f"""
+        pushfd
+        pushad
+        mov eax, dword ptr [esp + 0x28]
+        test eax, eax
+        jnz MF_HAS_REC
+        jmp MF_PASS
+    MF_HAS_REC:
+        movzx eax, word ptr [eax]
+        and eax, 0xfff
+        push eax
+        call 0x402740
+        add esp, 4
+        cmp ax, 8
+        je MF_TYPE_OK
+        jmp MF_PASS
+    MF_TYPE_OK:
+        mov ebx, dword ptr [esp + 0x2c]
+        xor esi, esi
+    MF_LOOP:
+        bt ebx, esi
+        jnc MF_NEXT
+        mov eax, esi
+        and eax, 0xf
+        cmp eax, 5
+        jae MF_NEXT
+        mov edx, esi
+        shr edx, 4
+        movzx ecx, byte ptr [0xA577FA]
+        and ecx, 1
+        xor edx, ecx
+        imul edx, edx, 0xD44
+        imul eax, eax, 0x90
+        add eax, edx
+        lea edi, [eax + 0xA55D74]
+        movzx eax, word ptr [edi]
+        and eax, 0xfff
+        je MF_NEXT
+        cmp eax, 0xfff
+        je MF_NEXT
+        test byte ptr [edi + 6], 2
+        je MF_NEXT
+        push eax
+        call 0x4022E0
+        add esp, 4
+        and eax, 0xffff
+        cmp eax, 0x9D3
+        je MF_CLEAR
+        cmp eax, 0x776
+        je MF_CLEAR
+        cmp eax, 0x778
+        jne MF_NEXT
+    MF_CLEAR:
+        movzx ebp, word ptr [edi]
+        and ebp, 0xfff
+        btr ebx, esi
+        push 0
+        push ebp
+        push eax
+        push esi
+        push 5
+        call 0x5EA500
+        add esp, 20
+    MF_NEXT:
+        inc esi
+        cmp esi, 32
+        jl MF_LOOP
+        mov dword ptr [esp + 0x2c], ebx
+    MF_PASS:
+        popal
+        popfd
+        mov eax, dword ptr [esp + 8]
+        mov ecx, dword ptr [esp + 4]
+        jmp {hex(MASK_FILTER_RETURN_VA)}
+    """, MASK_FILTER_VA)
+
+def special_helper_code():
+    """标记本次特殊召唤(0xE6,a4=4)的三幻神，按当前回合方记录到对应阵营掩码：
+       P1(玩家) bit0-2：0x9D3=1,0x776=2,0x778=4；P2(对手) 同三位左移8。"""
+    return f"""
+        pushad
+        mov esi, ecx
+        and esi, 1
+        mov edx, 2
+        cmp eax, 0x776
+        je SP_MARK
+        mov edx, 1
+        cmp eax, 0x9d3
+        je SP_MARK
+        cmp eax, 0x778
+        jne SP_DONE
+        test esi, esi
+        jz SP_RA_OPP
+        or dword ptr [{hex(REVIVED_MASK)}], 4
+        call {hex(CLEAR_RA_VA)}
+        movzx eax, word ptr [{hex(LP_P1)}]
+        xor edx, edx
+        cmp eax, 1
+        jbe SP_SET
+        mov edx, eax
+        dec edx
+        mov word ptr [{hex(LP_P1)}], 1
+    SP_SET:
+        mov dword ptr [{hex(RA_ATAK)}], edx
+        mov dword ptr [{hex(RA_ADEV)}], edx
+        mov dword ptr [{hex(RA_ACTIVE)}], 1
+        mov dword ptr [{hex(RA_OWNER)}], 1
+        mov dword ptr [{hex(RA_NORMAL)}], 0
+        call {hex(HUD_SYNC_VA)}
+        jmp SP_DONE
+    SP_RA_OPP:
+        or dword ptr [{hex(REVIVED_MASK)}], 0x400
+        jmp SP_DONE
+    SP_MARK:
+        test esi, esi
+        jnz SP_MARK_P1
+        shl edx, 8
+    SP_MARK_P1:
+        or dword ptr [{hex(REVIVED_MASK)}], edx
+    SP_DONE:
+        popad
+        ret
+    """
+
+def end_helper_code():
+    """回合结束送墓：同时扫描 P1 与 P2 场地。
+       P1 己方神卡用 0x8057+0x8095 解放送墓；P2 对方神卡用 0x79 破坏送墓。"""
+    return f"""
+        pushad
+        mov ebp, dword ptr [{hex(REVIVED_MASK)}]
+        test ebp, ebp
+        jz EN_DONE
+        cmp byte ptr [esp + 0x1c], 0
+        jne EN_SEND
+        movzx eax, byte ptr [{hex(PHASE_WORD)}]
+        shr eax, 1
+        and eax, 7
+        cmp eax, 5
+        jne EN_DONE
+    EN_SEND:
+        mov dword ptr [{hex(REVIVED_MASK)}], 0
+        xor esi, esi
+    EN_SIDE:
+        test esi, esi
+        jnz EN_SIDE_P2
+        mov edx, {hex(FIELD_P1_BASE)}
+        mov ecx, ebp
+        and ecx, 7
+        jmp EN_ROW
+    EN_SIDE_P2:
+        mov edx, {hex(FIELD_BASE)}
+        mov ecx, ebp
+        shr ecx, 8
+        and ecx, 7
+    EN_ROW:
+        test ecx, ecx
+        jz EN_SIDE_NEXT
+        push ecx
+        push edx
+        xor ebx, ebx
+    EN_LOOP:
+        mov edx, dword ptr [esp]
+        imul eax, ebx, {hex(FIELD_ZONE_STRIDE)}
+        lea edi, [edx + eax]
+        movzx eax, word ptr [edi]
+        and eax, 0xfff
+        jz EN_NEXT
+        cmp eax, 0xfff
+        je EN_NEXT
+        test byte ptr [edi + 6], 2
+        jz EN_NEXT
+        push eax
+        call {hex(SLOT2ID_VA)}
+        add esp, 4
+        and eax, 0xffff
+        mov edx, 0
+        cmp eax, 0x9d3
+        jne EN_C1
+        mov edx, 1
+        jmp EN_BIT
+    EN_C1:
+        cmp eax, 0x776
+        jne EN_C2
+        mov edx, 2
+        jmp EN_BIT
+    EN_C2:
+        cmp eax, 0x778
+        jne EN_NEXT
+        mov edx, 4
+    EN_BIT:
+        test dword ptr [esp + 4], edx
+        jz EN_NEXT
+        test esi, esi
+        jnz EN_KILL_P2
+        push 0
+        push 0
+        push ebx
+        push 0x8057
+        call {hex(ENQ_VA)}
+        add esp, 16
+        push 0
+        push 0
+        push ebx
+        push 0x8095
+        call {hex(ENQ_VA)}
+        add esp, 16
+        jmp EN_NEXT
+    EN_KILL_P2:
+        movzx edx, word ptr [edi + 2]
+        mov ecx, edx
+        shr ecx, 14
+        and ecx, 1
+        and edx, 1
+        xor ecx, edx
+        cmp ecx, 0
+        setne cl
+        movzx ecx, cl
+        add ecx, 2
+        push ecx
+        push 1
+        push ebx
+        push 0x79
+        call {hex(ENQ_VA)}
+        add esp, 16
+    EN_NEXT:
+        inc ebx
+        cmp ebx, 5
+        jl EN_LOOP
+        pop edx
+        pop ecx
+    EN_SIDE_NEXT:
+        inc esi
+        cmp esi, 2
+        jl EN_SIDE
+    EN_DONE:
+        popad
+        ret
+    """
+
+def enq_wrapper_code():
+    return f"""
+        pushad
+        mov ecx, dword ptr [esp + 0x24]
+        mov edx, dword ptr [esp + 0x28]
+        mov esi, dword ptr [esp + 0x2c]
+        mov edi, dword ptr [esp + 0x30]
+        push edi
+        push esi
+        push edx
+        push ecx
+        push 1
+        call {hex(LOG_VA)}
+        add esp, 20
+        mov ecx, dword ptr [esp + 0x24]
+        mov edx, dword ptr [esp + 0x28]
+        mov edi, dword ptr [esp + 0x30]
+        call {hex(TRAP_FILTER_VA)}
+        test eax, eax
+        jnz EW_DROP
+        mov eax, ecx
+        and eax, 0x7fff
+        cmp eax, 0xe6
+        jne EW_CHECKEND
+        cmp edi, 4
+        jne EW_CHECKEND
+        mov eax, edx
+        and eax, 0xfff
+        mov ecx, dword ptr [esp + 0x24]
+        shr ecx, 15
+        and ecx, 1
+        call {hex(SPECIAL_HELPER_VA)}
+        mov ecx, dword ptr [esp + 0x24]
+    EW_CHECKEND:
+        cmp dword ptr [{hex(REVIVED_MASK)}], 0
+        je EW_FWD
+        xor eax, eax
+        mov edx, ecx
+        and edx, 0x7fff
+        cmp edx, 0x33
+        sete al
+        call {hex(END_HELPER_VA)}
+    EW_FWD:
+        popad
+        mov eax, dword ptr [0xA54E5C]
+        jmp 0x5B9175
+    EW_DROP:
+        popad
+        ret
+    """
+
+# 巨神兵/翼神龙共用的原生怪兽效果发动动画函数（0xA5E200，按场地区域取卡，兼容翼神龙）
+SHOW_KOOKA_GOOD = bytes.fromhex(
+    '53565783ec3089c383e30769d3900000000fb782b86aa50025ff0f000085c00f8492000000'
+    '894424146a00536a01e8adec9bff83c40c85c0747d8d5424105289c1e80aa99bff682c010000'
+    'e880bfaeff83c40485c0746089c68d542410528b4424185089f1e8f61f9fff89c685f67447'
+    '8d0c246a006a00e834e19aff8b04248d0c24ff50048d0c2489742404894c240c894c24088b'
+    '1580325f008dba281300008b4f088d0424505189f9e831e19aff8d0c24e889df9aff83c430'
+    '5f5e5bc3')
+
+# 旧代码洞里仍被其他补丁钩子使用的代码块，补丁时必须原样恢复，不能拿来做新代码洞：
+#  0x5EA5C0..640：旧ENQ日志包装(已不用) + 0x5EA600 AI动作日志桩(5AF439 跳入)
+#  0x5EA760..800：0x5EA780 怪兽召唤检查跳板(4062B2 跳入) + 0x5EA7CC 旧选择高亮代码
+LEGACY_CAVE_RESTORE = [
+    (0x5EA5C0,
+     bytes.fromhex('608b4c24248b5424288b74242c8b7c2430575652516a01e824ffffff83c41461a15c4ea500e98bebfcff').ljust(0x40, b'\x00') +
+     bytes.fromhex('608b44241c8b4c24248b5424288b5c2430535251506a04e8e4feffff83c414615f5e5d5bc3').ljust(0x40, b'\x00')),
+    (0x5EA760, bytes.fromhex(
+        '0000000000000000000000000000000000000000000000000000000000000000'
+        '85c0740c89c1e8c5e3e2ffe929bbe1ff60'
+        '0fb705a050a5000fb70da250a5000fb715a650a5008b35a450a500525651506a06e849fdffff83c41461'
+        '83c4048025ad58a500bfe90cbce1ff0000'
+        '9c6089c383e30789d8c1e00883c801b903000000e87b030000619dc3'
+        '0000'
+        'e871030000619dc3'
+        '01b903000000e863030000619dc3')),
+]
+
+def apply_patch(data):
+    blobs = build_all()
+    # 取 .obk 文件偏移
+    e_lfanew = struct.unpack_from('<I', data, 0x3C)[0]
+    num = struct.unpack_from('<H', data, e_lfanew + 6)[0]
+    opt_size = struct.unpack_from('<H', data, e_lfanew + 20)[0]
+    sec_tab = e_lfanew + 24 + opt_size
+    raw = None
+    for i in range(num):
+        off = sec_tab + i * 40
+        if bytes(data[off:off + 8]).rstrip(b'\x00') == b'.obk':
+            raw = struct.unpack_from('<I', data, off + 20)[0]; break
+    assert raw is not None, 'no .obk section'
+    # 写入 .obk 代码（从 0x400 开始整块覆盖，保留旧 0x000..0x3C3 巨神兵代码）
+    data[raw + 0x3D0:raw + EXT_SEC_SIZE] = b'\x00' * (EXT_SEC_SIZE - 0x3D0)
+    # 清掉以前误放在 0x3B0 的 HUD 代码，恢复 GetAsyncKeyState 字符串结尾与 LBUT_CACHE 原状
+    data[raw + 0x3B0:raw + 0x3D0] = b'\x00' * 0x20
+    data[raw + 0x345:raw + 0x380] = b'\x00' * (0x380 - 0x345)
+    # 修复前缀事故残留的动画函数截断：恢复完整 SHOW_KOOKA
+    data[raw + 0x200:raw + 0x200 + len(SHOW_KOOKA_GOOD)] = SHOW_KOOKA_GOOD
+    # 彻底清空 0x5D9ED0..0x5D9F40：0x5D9F00 起是旧钩子的战斗记录数组，之前误放的点击入口必须清掉
+    data[RA_CLICK_A_VA - 0x400000:0x5D9F40 - 0x400000] = b'\x00' * (0x5D9F40 - RA_CLICK_A_VA)
+    for va, code in blobs.items():
+        o = raw + (va - EXT_SEC_VA) if va >= EXT_SEC_VA else va - 0x400000
+        assert 0 <= o and o + len(code) <= len(data), (hex(va), hex(o))
+        data[o:o + len(code)] = code
+    # 变量初始化
+    vo = raw + (VARS_VA - EXT_SEC_VA)
+    struct.pack_into('<11I', data, vo, 0, 0xFFFFFFFF, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    # 恢复旧代码洞里仍被其他钩子使用的代码（AI日志桩 0x5EA600、召唤检查跳板 0x5EA780）
+    for va, legacy in LEGACY_CAVE_RESTORE:
+        off = va - 0x400000
+        data[off:off + len(legacy)] = legacy
+    # ENQ 动作日志包装 + 三幻神特殊召唤（死者苏生等）落地与结束阶段送墓
+    data[ENQ_VA - 0x400000:ENQ_VA - 0x400000 + 5] = jmp_bytes(ENQ_VA, ENQ_WRAP_VA)
+    # BLOCK 跳板
+    data[BLOCK_OLD_VA - 0x400000:BLOCK_OLD_VA - 0x400000 + 5] = jmp_bytes(BLOCK_OLD_VA, BLOCK2_VA)
+    # 帮助/主钩/伤害计算钩
+    data[HELP_HOOK_OFF:HELP_HOOK_OFF + 5] = jmp_bytes(HELP_HOOK_VA, HELP_NEW_VA)
+    data[MAIN_HOOK_OFF:MAIN_HOOK_OFF + 5] = jmp_bytes(MAIN_HOOK_VA, MAIN_DISP_VA)
+    data[R_HOOK_OFF:R_HOOK_OFF + 5] = jmp_bytes(R_HOOK_VA, R2_VA)
+    data[PLACE_OFF:PLACE_OFF + 5] = jmp_bytes(PLACE_VA_HOOK, PLACE_RA_VA)
+    # AI分支已搬到新段；清掉旧地址区并恢复被长代码覆盖的巨神兵光圈函数
+    data[0x1EAA00:0x1EAB20] = b'\x00' * 0x120
+    # 魔法/陷阱不取对象全场破坏（雷击等）通用过滤：从目标掩码剔除三幻神
+    mf = mask_filter_code()
+    assert len(mf) <= 0x120, len(mf)
+    data[MASK_FILTER_VA - 0x400000:MASK_FILTER_VA - 0x400000 + len(mf)] = mf
+    data[MASK_FILTER_HOOK_OFF:MASK_FILTER_HOOK_OFF + 8] = jmp_bytes(MASK_FILTER_HOOK_VA, MASK_FILTER_VA, 8)
+    data[HL_ADD_VA - 0x400000:HL_ADD_VA - 0x400000 + len(HL_ADD_CODE)] = HL_ADD_CODE
+    data[HL_DEL_VA - 0x400000:HL_DEL_VA - 0x400000 + len(HL_DEL_CODE)] = HL_DEL_CODE
+    data[AI_BRANCH_HOOK_OFF:AI_BRANCH_HOOK_OFF + 5] = jmp_bytes(AI_BRANCH_HOOK_VA, AI_BRANCH_VA)
+    # 主循环每帧轮询翼神龙目标点击，不再依赖帮助提示回调
+    data[POLL_HOOK_OFF:POLL_HOOK_OFF + 6] = jmp_bytes(POLL_HOOK_VA, POLL_VA, 6)
+    return blobs
+
+# 前缀742字节事故遗留：这些地址曾被错误写入钩子/覆盖了导入名，打补丁前从底包恢复
+STRAY_RESTORE = [(0x5DF5A, 5), (0x16847F, 5), (0x16EF99, 5), (0x17500D, 5), (0x1EA01A, 5)]
+
+def patch_file(path):
+    data = bytearray(open(path, 'rb').read())
+    bakpath = path + '.bak'
+    if os.path.exists(bakpath):
+        base = open(bakpath, 'rb').read()
+        for off, n in STRAY_RESTORE:
+            data[off:off + n] = base[off:off + n]
+    orig_len = len(data)
+    apply_patch(data)
+    assert len(data) == orig_len and data[:2] == b'MZ', 'patch changed exe size/header'
+    try:
+        with open(path, 'wb') as f: f.write(data)
+    except PermissionError:
+        bak = path + '.running'
+        if os.path.exists(bak):
+            try: os.remove(bak)
+            except PermissionError: bak = path + '.running2'
+        os.rename(path, bak)
+        with open(path, 'wb') as f: f.write(data)
+    return data
+
+def live_patch_running():
+    import ctypes, ctypes.wintypes as wt
+    k32 = ctypes.windll.kernel32; psapi = ctypes.windll.psapi
+    class PE32W(ctypes.Structure):
+        _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_void_p), ("th32ModuleID", wt.DWORD),
+                    ("cntThreads", wt.DWORD), ("th32ParentProcessID", wt.DWORD),
+                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
+                    ("szExeFile", wt.WCHAR * 260)]
+    k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0); pe = PE32W(); pe.dwSize = ctypes.sizeof(pe)
+    ok = k32.Process32FirstW(snap, ctypes.byref(pe)); pids = []
+    while ok:
+        nm = pe.szExeFile.lower()
+        if nm.startswith('joey_pc_cn.exe') or any(k in pe.szExeFile for k in ('全卡档', '从零收集', '我的进度')):
+            pids.append(pe.th32ProcessID)
+        ok = k32.Process32NextW(snap, ctypes.byref(pe))
+    k32.CloseHandle(snap)
+    if pids:
+        print('[LIVE] 检测到游戏仍在运行 pid', pids, '，已跳过内存热更以免线程执行半截补丁崩溃；请完全退出游戏后重跑本脚本')
+        return False
+    return False
+
+def write_exe(path, data):
+    try:
+        with open(path, 'wb') as f: f.write(data)
+    except PermissionError:
+        bak = path + '.running'
+        if os.path.exists(bak):
+            try: os.remove(bak)
+            except PermissionError: bak = path + '.running2'
+        os.rename(path, bak)
+        with open(path, 'wb') as f: f.write(data)
+
+def sync_mode_exes(game_dir, patched_data):
+    """把 joey_pc_cn.exe 的最新补丁同步到全能启动器实际启动的各模式 exe。
+    模式 exe 与 joey_pc_cn.exe 的底包只差存档模式相关字节，保留这些字节即可。"""
+    jb = os.path.join(game_dir, 'joey_pc_cn.exe.bak')
+    if not os.path.exists(jb): return
+    jbase = open(jb, 'rb').read()
+    for name in sorted(os.listdir(game_dir)):
+        if not name.endswith('.exe') or name in ('joey_pc_cn.exe', '开始游戏.exe'):
+            continue
+        mb = os.path.join(game_dir, name + '.bak')
+        if not os.path.exists(mb): continue
+        mbase = open(mb, 'rb').read()
+        if len(mbase) != len(jbase): continue
+        out = bytearray(patched_data)
+        conflicts = []
+        for i in range(len(jbase)):
+            if jbase[i] != mbase[i]:
+                if out[i] != jbase[i]: conflicts.append(i)
+                out[i] = mbase[i]
+        assert not conflicts, (name, [hex(x) for x in conflicts[:10]])
+        write_exe(os.path.join(game_dir, name), out)
+        print('[MODE OK]', os.path.basename(game_dir), name)
+
+def main():
+    blobs = build_all()
+    print('sizes:', ', '.join(f'{va-EXT_SEC_VA:#x}:{len(b)}' for va,b in sorted(blobs.items())))
+    for g in GAMES:
+        p = os.path.join(ROOT, g, 'joey_pc_cn.exe')
+        data = patch_file(p)
+        sync_mode_exes(os.path.join(ROOT, g), data)
+        print('[OK]', g)
+    live_patch_running()
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,20 @@
+you_get_e1.yga		125	// YouGet 真っ白,中心のY座標
+you_get_e2.yga			// YouGet 通常
+you_get_e_mask.bmp		// YouGet マスク
+you_gets_e1.yga		125	// YouGet 真っ白,中心のY座標
+you_gets_e2.yga			// YouGet 通常
+you_gets_e_mask.bmp		// YouGet マスク
+you_get_ref1.bmp			// YouGet 反射
+
+card_new_hikari.yga			// カード用 光
+you_get_ref2.bmp			// カード用 反射
+
+card_new_e.yga		380	// NEW 通常,中心のY座標
+card_new_e_mask.bmp		// NEW マスク
+card_new_rain.bmp			// NEW 虹
+
+retry.yga			176450
+retry_y1_e.bmp		116080
+retry_y2_e.bmp		116080
+retry_n1_e.bmp		234080
+retry_n2_e.bmp		234080

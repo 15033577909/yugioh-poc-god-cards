@@ -1,0 +1,2 @@
+demo_font_e.bmp
+wait_e.bmp

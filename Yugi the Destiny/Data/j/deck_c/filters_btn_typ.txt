@@ -1,0 +1,2 @@
+filter_small/type_1.bmp				//	Type On
+filter_small/type_2.bmp				//	Type Push

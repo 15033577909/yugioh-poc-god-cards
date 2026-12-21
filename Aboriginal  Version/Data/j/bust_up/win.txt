@@ -1,0 +1,12 @@
+// プレイヤーWIN
+JoeyDialog/win/background.bmp	3	// BACK,セリフ種類数
+JoeyDialog/win/shadow.yga	000042	// 影
+JoeyDialog/win/you_win.yga	4	// 勝敗
+JoeyDialog/win/character.bmp	000040	// JOEY
+null.bmp				// 目中
+null.bmp				// 目大
+JoeyDialog/win/reaction.bmp	213091	// 口中
+null.bmp				// 口大
+JoeyDialog/win/dialog_1.bmp	344041	// セリフ
+JoeyDialog/win/dialog_2.bmp	344041	// セリフ
+JoeyDialog/win/dialog_3.bmp	344041	// セリフ

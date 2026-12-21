@@ -1,0 +1,12 @@
+// プレイヤーDRAW
+YugiDialog/draw/background.bmp		1003		// BACK,セリフ種類数
+YugiDialog/draw/shadow.yga		000000		// 影
+YugiDialog/draw/you_draw.yga		4		// 勝敗
+YugiDialog/draw/character.bmp		000000		// YUGI
+YugiDialog/draw/reaction_eyes1.bmp	184175		// 目中
+YugiDialog/draw/reaction_eyes2.bmp	184175		// 目大
+YugiDialog/draw/reaction_mouth1.bmp	226232		// 口中
+YugiDialog/draw/reaction_mouth2.bmp	226232		// 口大
+YugiDialog/draw/dialog_1.bmp		383010		// セリフ
+YugiDialog/draw/dialog_2.bmp		383010		// セリフ
+YugiDialog/draw/dialog_3.bmp		383010		// セリフ

@@ -1,0 +1,4 @@
+duel_win_e.yga
+duel_lose_e.yga
+duel_draw_e.yga
+aborted_e.bmp

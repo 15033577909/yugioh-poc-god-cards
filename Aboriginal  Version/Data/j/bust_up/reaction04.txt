@@ -1,0 +1,13 @@
+JoeyReaction/reaction04.bmp	050050	// キャラ,表示位置
+null.bmp	000000	// コマ左上座標
+null.bmp	665099	// コマ右上座標
+null.bmp	000453	// コマ左下座標
+null.bmp	665370	// コマ右下座標
+
+null.bmp	0001	// 口アニメ(抜きなし)
+JoeyReaction/reaction04_eyes1.bmp	168133
+JoeyReaction/reaction04_kuti1.bmp	132223
+null.bmp	12	// ループアニメ
+JoeyReaction/reaction04_te1.bmp		477180
+JoeyReaction/reaction04_te2.bmp		477180
+JoeyReaction/reaction04_te3.bmp		477180

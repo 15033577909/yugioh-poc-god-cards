@@ -1,0 +1,12 @@
+// プレイヤーLOSE
+YugiDialog/lose/background.bmp		1003		// BACK,セリフ種類数
+YugiDialog/lose/shadow.yga			000000		// 影
+YugiDialog/lose/you_lose.yga			4		// 勝敗
+YugiDialog/lose/character.bmp		000000		// YUGI
+YugiDialog/lose/reaction_eyes1.bmp		184175		// 目中
+YugiDialog/lose/reaction_eyes2.bmp		184175		// 目大
+YugiDialog/lose/reaction_mouth1.bmp		226232		// 口中
+YugiDialog/lose/reaction_mouth2.bmp		226232		// 口大
+YugiDialog/lose/dialog_1.bmp		383010		// セリフ
+YugiDialog/lose/dialog_2.bmp		383010		// セリフ
+YugiDialog/lose/dialog_3.bmp		383010		// セリフ

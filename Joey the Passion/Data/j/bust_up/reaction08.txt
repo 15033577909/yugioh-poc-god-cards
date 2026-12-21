@@ -1,0 +1,10 @@
+JoeyReaction/reaction08.bmp	000100	// キャラ,表示位置
+null.bmp	000000	// コマ左上座標
+null.bmp	799000	// コマ右上座標
+null.bmp	000283	// コマ左下座標
+null.bmp	799283	// コマ右下座標
+
+null.bmp	3	// 途中でキョロ
+JoeyReaction/reaction08_eyes1.bmp	182069
+JoeyReaction/reaction08_eyes2.bmp	000000
+null.bmp	0	// 

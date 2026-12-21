@@ -1,0 +1,13 @@
+YugiReaction/reaction06.bmp		320000	// キャラ,表示位置
+null.bmp				000000	// コマ左上座標
+null.bmp				163000	// コマ右上座標
+null.bmp				000600	// コマ左下座標
+null.bmp				163600	// コマ右下座標
+
+null.bmp				3	// 眼アニメ種類
+YugiReaction/reaction06_eyes1.bmp	000000	// 眼,表示位置
+YugiReaction/reaction06_eyes2.bmp	000000	// 眼,表示位置
+null.bmp				0	// なし
+null.bmp
+null.bmp
+

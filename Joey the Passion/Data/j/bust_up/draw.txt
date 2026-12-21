@@ -1,0 +1,10 @@
+// プレイヤーDRAW
+JoeyDialog/draw/background.bmp		1	// BACK,セリフ種類数
+JoeyDialog/draw/shadow.yga		000050	// 影
+JoeyDialog/draw/draw.yga			4	// 勝敗
+JoeyDialog/draw/character.bmp		000040	// JOEY
+null.bmp				0	// 目中
+null.bmp				0	// 目大
+JoeyDialog/draw/reaction1.bmp		190154	// 口中
+JoeyDialog/draw/reaction2.bmp		190154	// 口大
+JoeyDialog/draw/dialog.bmp		330064	// セリフ

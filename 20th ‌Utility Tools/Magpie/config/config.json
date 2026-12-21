@@ -1,0 +1,212 @@
+{
+    "language": "zh-hans",
+    "theme": 2,
+    "windowPos": {
+        "centerX": 1583.0,
+        "centerY": 688.0,
+        "width": 1294.4000244140625,
+        "height": 988.7999877929688,
+        "maximized": false
+    },
+    "shortcuts": {
+        "scale": 2369,
+        "windowedModeScale": 3153,
+        "toolbar": 2372
+    },
+    "countdownSeconds": 3,
+    "developerMode": false,
+    "debugMode": false,
+    "benchmarkMode": false,
+    "disableEffectCache": false,
+    "disableFontCache": false,
+    "saveEffectSources": false,
+    "warningsAreErrors": false,
+    "allowScalingMaximized": false,
+    "simulateExclusiveFullscreen": false,
+    "alwaysRunAsAdmin": true,
+    "showNotifyIcon": true,
+    "inlineParams": false,
+    "autoCheckForUpdates": false,
+    "checkForPreviewUpdates": false,
+    "updateCheckDate": 17741651603672743,
+    "duplicateFrameDetectionMode": 1,
+    "enableStatisticsForDynamicDetection": false,
+    "minFrameRate": 60.0,
+    "disableFP16": false,
+    "scalingModes": [
+        {
+            "name": "Lanczos",
+            "effects": [
+                {
+                    "name": "Lanczos",
+                    "scalingType": 1,
+                    "scale": {
+                        "x": 1.0,
+                        "y": 1.0
+                    }
+                }
+            ]
+        },
+        {
+            "name": "FSR",
+            "effects": [
+                {
+                    "name": "FSR\\FSR_EASU",
+                    "scalingType": 1,
+                    "scale": {
+                        "x": 1.0,
+                        "y": 1.0
+                    }
+                },
+                {
+                    "name": "FSR\\FSR_RCAS",
+                    "parameters": {
+                        "sharpness": 0.8700000047683716
+                    }
+                }
+            ]
+        },
+        {
+            "name": "FSRCNNX",
+            "effects": [
+                {
+                    "name": "FSRCNNX\\FSRCNNX"
+                }
+            ]
+        },
+        {
+            "name": "ACNet",
+            "effects": [
+                {
+                    "name": "ACNet"
+                }
+            ]
+        },
+        {
+            "name": "Anime4K",
+            "effects": [
+                {
+                    "name": "Anime4K\\Anime4K_Upscale_Denoise_L"
+                }
+            ]
+        },
+        {
+            "name": "CRT-Geom",
+            "effects": [
+                {
+                    "name": "CRT\\CRT_Geom",
+                    "scalingType": 1,
+                    "scale": {
+                        "x": 1.0,
+                        "y": 1.0
+                    },
+                    "parameters": {
+                        "monitorGamma": 2.200000047683716,
+                        "cornerSize": 0.0010000000474974513,
+                        "curvature": 0.0,
+                        "interlace": 0.0,
+                        "CRTGamma": 1.5
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Integer Scale 2x",
+            "effects": [
+                {
+                    "name": "Nearest",
+                    "scalingType": 0,
+                    "scale": {
+                        "x": 2.0,
+                        "y": 2.0
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Anime4K"
+        }
+    ],
+    "profiles": [
+        {
+            "scalingMode": 0,
+            "captureMethod": 0,
+            "multiMonitorUsage": 0,
+            "initialWindowedScaleFactor": 0,
+            "customInitialWindowedScaleFactor": 1.25,
+            "graphicsCardId": {
+                "idx": -1,
+                "vendorId": 0,
+                "deviceId": 0
+            },
+            "frameRateLimiterEnabled": false,
+            "maxFrameRate": 60.0,
+            "3DGameMode": false,
+            "captureTitleBar": false,
+            "adjustCursorSpeed": true,
+            "disableDirectFlip": false,
+            "cursorScaling": 2,
+            "customCursorScaling": 1.0,
+            "cursorInterpolationMode": 0,
+            "autoHideCursorEnabled": false,
+            "autoHideCursorDelay": 3.0,
+            "croppingEnabled": false,
+            "cropping": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+            }
+        },
+        {
+            "name": "点新建，选窗口，重命名，复制我",
+            "packaged": false,
+            "pathRule": "E:\\Yu-Gi-Oh!\\游戏王混沌力量\\二十周年纪念版\\游戏王混沌力量20周年纪念版（发布存档）\\Yu-Gi-Oh! Power of Chaos 20th Anniversary - v2.1 城之内\\joey_pc_cn.exe",
+            "classNameRule": "YUGIOHAPPLICATION",
+            "launcherPath": "",
+            "autoScale": 2,
+            "launchParameters": "",
+            "scalingMode": 1,
+            "captureMethod": 0,
+            "multiMonitorUsage": 0,
+            "initialWindowedScaleFactor": 2,
+            "customInitialWindowedScaleFactor": 1.399999976158142,
+            "graphicsCardId": {
+                "idx": -1,
+                "vendorId": 0,
+                "deviceId": 0
+            },
+            "frameRateLimiterEnabled": false,
+            "maxFrameRate": 60.0,
+            "3DGameMode": false,
+            "captureTitleBar": true,
+            "adjustCursorSpeed": true,
+            "disableDirectFlip": false,
+            "cursorScaling": 2,
+            "customCursorScaling": 1.0,
+            "cursorInterpolationMode": 0,
+            "autoHideCursorEnabled": false,
+            "autoHideCursorDelay": 3.0,
+            "croppingEnabled": false,
+            "cropping": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+            }
+        }
+    ],
+    "overlay": {
+        "fullscreenInitialToolbarState": 2,
+        "windowedInitialToolbarState": 1,
+        "screenshotsDir": "",
+        "windows": {
+            "profiler": {
+                "hArea": 2,
+                "vArea": 1,
+                "hPos": 60.0,
+                "vPos": 0.5
+            }
+        }
+    }
+}

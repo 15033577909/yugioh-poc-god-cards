@@ -1,0 +1,12 @@
+// 座標値を3桁ずつ表記
+YugiDialog/start/background.bmp		// 背景
+YugiDialog/start/shadow.yga		000000	// 背景
+YugiDialog/start/character.bmp		000000	// 遊戯
+YugiDialog/start/reaction_eyes1.bmp	176193	// 目中
+YugiDialog/start/reaction_eyes2.bmp	176193	// 目大
+YugiDialog/start/reaction_mouth1.bmp	244280	// 口中
+YugiDialog/start/reaction_mouth1.bmp	244280	// 口大
+YugiDialog/start/dialog_1.bmp		372000	// セリフ
+YugiDialog/start/dialog_2.bmp		372000	// セリフ
+YugiDialog/start/dialog_3.bmp		372000	// セリフ
+

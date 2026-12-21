@@ -1,0 +1,28 @@
+e_cardlistmoji2.bmp		205000	// タイトル名
+
+e_back1.bmp		692000	// Back1
+e_back2.bmp		692000	// Back2
+
+page_font.bmp	476576	// ページ番号
+page_font.bmp	530576	// ページ番号
+pe_yaji_l.bmp	408565	// 左矢印1
+pe_yaji_l.bmp	408565	// 左矢印2
+pe_yaji_r.bmp	549565	// 右矢印1
+pe_yaji_r.bmp	549565	// 右矢印2
+
+card_waku_s.bmp	225110	// 枠,カードリスト位置
+new_anime_e.bmp	5	// NEW,アニメ枚数
+
+get_font.bmp	697030	// 収集率フォント, 表示右上位置
+get_symbol.bmp	130916	// "/.%",2桁ずつで幅
+
+joey_only2.bmp	664530	// onlyフィルタ,無効
+joey_only1.bmp	664530	// onlyフィルタ,通常
+joey_only1.bmp	664530	// onlyフィルタ,光
+e_allcards2.bmp	214531	// allフィルタ,無効
+e_allcards1.bmp	214531	// allフィルタ,通常
+e_allcards1.bmp	214531	// allフィルタ,光
+
+// 城之内版特殊処理
+e_cardlistmoji3.bmp		205000	// タイトル名
+e_cardlistmoji1.bmp		205000	// タイトル名

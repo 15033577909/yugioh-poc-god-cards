@@ -1,0 +1,12 @@
+// プレイヤーLOSE
+JoeyDialog/lose/background.bmp		1003		// BACK,セリフ種類数
+JoeyDialog/lose/shadow.yga		438047		// 影
+JoeyDialog/lose/you_lose.yga		3		// 勝敗
+JoeyDialog/lose/character.bmp		401043		// JOEY
+JoeyDialog/lose/reaction_eyes1.bmp		120072		// 目中
+JoeyDialog/lose/reaction_eyes2.bmp		120072		// 目大
+JoeyDialog/lose/reaction_mouth1.bmp	152117		// 口中
+JoeyDialog/lose/reaction_mouth2.bmp	152117		// 口大
+JoeyDialog/lose/dialog_1.bmp		043039		// セリフ
+JoeyDialog/lose/dialog_2.bmp		043039		// セリフ
+JoeyDialog/lose/dialog_3.bmp		043039		// セリフ

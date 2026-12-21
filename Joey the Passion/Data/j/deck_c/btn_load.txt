@@ -1,0 +1,2 @@
+kabegami/import_1.bmp	112059		//	Import On
+kabegami/import_2.bmp	112059		//	Import Push

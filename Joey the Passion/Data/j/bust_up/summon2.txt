@@ -1,0 +1,10 @@
+// 嵗昗抣傪3寘偢偮昞婰
+JoeySummon/B1黑影.yga			// 攚宨
+JoeySummon/B2白影.bmp	195008		// 儅僗僋
+JoeySummon/B3召唤.bmp	187000		// JOEY
+null.bmp			0		// 栚拞
+null.bmp			0		// 栚戝
+JoeySummon/动作1.bmp	250139		// 岥拞
+JoeySummon/动作2.bmp	250139		// 岥戝
+JoeySummon/B4特写.bmp			// 僙儕僼
+

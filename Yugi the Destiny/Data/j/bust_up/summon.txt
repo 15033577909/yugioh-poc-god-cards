@@ -1,0 +1,10 @@
+// 座標値を3桁ずつ表記
+YugiSummon/A_1.yga			// 背景
+YugiSummon/A_2.yga		000000	// マスク
+YugiSummon/A_3.yga		000000	// YUGI
+null.bmp			0	// 目中
+null.bmp			0	// 目大
+YugiSummon/reaction1.bmp	632316	// 口中
+YugiSummon/reaction2.bmp	632316	// 口大
+YugiSummon/A_Name.yga		// セリフ
+

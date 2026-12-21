@@ -1,0 +1,2 @@
+overwrite/over_cancel_1.bmp		177060	//	OK ON
+overwrite/over_cancel_2.bmp			//	OK Push

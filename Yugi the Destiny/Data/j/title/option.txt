@@ -1,0 +1,18 @@
+// 座標は絶対座標
+joey_set.bmp		040300	// OPTIONプレート
+
+// フォーカス
+op_win_win.bmp		100480	// ｴｰｿﾚ
+op_win_full.bmp		160513	// ﾈｫﾆﾁ
+op_win_16.bmp		086535	// 16BIT
+op_win_24.bmp		186535	// 24BIT
+op_win_32.bmp		285535	// 32BIT
+op_hard.bmp		485400	// ｸﾟﾊﾖ
+op_easy.bmp		633400	// ﾃﾈﾐﾂ
+op_limited.bmp		557514	// ｽ鋓ｹｿｨ
+null.bmp
+
+// スクロールバー
+op_sound.bmp		073405	// 左
+op_sound.bmp		408405	// 右
+op_sound.bmp		021025	// サイズ(ボタン、ポジション)

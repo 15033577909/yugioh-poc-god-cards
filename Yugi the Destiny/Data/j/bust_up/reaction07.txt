@@ -1,0 +1,12 @@
+YugiReaction/reaction07.bmp	200050	// キャラ,表示位置
+null.bmp	000000	// コマ左上座標
+null.bmp	419000	// コマ右上座標
+null.bmp	000490	// コマ左下座標
+null.bmp	419490	// コマ右下座標
+
+null.bmp	2	// 目パチ
+YugiReaction/reaction07_eyes2.bmp	126198
+YugiReaction/reaction07_eyes1.bmp	126198
+null.bmp	0001	// 口アニメ(抜きなし)
+YugiReaction/reaction07_kuti1.bmp	166248
+YugiReaction/reaction07_kuti2.bmp	166248
