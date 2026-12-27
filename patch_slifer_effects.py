@@ -1,7 +1,8 @@
 """
 天空龙 完整效果补丁（Power of Chaos 20th Anniversary）：
 1) 召雷弹（触发式）：
-   - 表侧放置入口 0x408163、通用上场入口 0x56868E、通用场上放置 0x568765、翻转表侧 0x407F19
+   - 表侧放置入口 0x408163、通用上场入口 0x56868E、通用场上放置 0x568765
+   - 不挂钩翻转表侧 0x407F19：避免战斗翻开/翻转召唤时召雷弹抢先破坏，导致翻转效果无法发动
    - 对方场上表侧天空龙(2515)在场时，新表侧怪兽按表示形式记录命中：
      攻击表示 => 攻-2000，守备表示 => 守-2000；扣到 <=0 真正破坏并送去墓地
    - 破坏动作改走 121 号动作（电子壶式爆炸破坏动画 + 送墓 + 触发怪兽自身送墓脚本，如三眼怪检索）
@@ -95,7 +96,7 @@ UI_TABLE_SLOT27_OFF = 0x19FCA8   # 0x59FCA8: 未用状态表项 -> 指向状态1
 TYPE_FIX_OFF = 0x2758
 TYPE_FIX_ORIG = bytes.fromhex("744b")
 TYPE_FIX_NEW = bytes.fromhex("9090")
-LOG_PATH_VA = 0x5D9F40
+LOG_PATH_VA = 0x5D9ABF   # 原 0x5D9F40 让给巨神兵选择框；此处 64B 正好放下日志路径
 LOG_WRITTEN_VA = 0x5D9FC0
 LOG_PATH = r"C:\Yu-Gi-Oh! Power of Chaos 20th Anniversary\slifer_runtime.log"
 
@@ -884,7 +885,6 @@ HOOKS = [
     (TRIG3_OFF, TRIG3_ORIG, STUB3_VA),
     (EPI_OFF, EPI_ORIG, R_VA),
     (STATE1_EPI_OFF, STATE1_EPI_ORIG, UI_FINAL_HOOK_VA),
-    (FLIP_OFF, FLIP_ORIG, STUB4_VA),
     (H1_OFF, H1_ORIG, H1_VA),
     (H2_OFF, H2_ORIG, H2_VA),
     (H3_OFF, H3_ORIG, H3_VA),
@@ -938,6 +938,8 @@ def patch_exe(path):
     # clear cave 0x1D9A75..0x1DA000 and .rdata slack 0x5EA300..0x5EB000
     data[CAVE_OFF:0x1DA000] = b'\x00' * (0x1DA000 - CAVE_OFF)
     data[CAVE2_OFF:0x1EB000] = b'\x00' * (0x1EB000 - CAVE2_OFF)
+    # 恢复翻转表侧原始字节（旧补丁曾挂钩此处，会导致翻转效果被召雷弹打断）
+    data[FLIP_OFF:FLIP_OFF+len(FLIP_ORIG)] = FLIP_ORIG
     for off, orig, va in HOOKS:
         rel = va - (0x400000 + off + 5)
         data[off:off+len(orig)] = b'\xE9' + struct.pack('<i', rel) + b'\x90' * (len(orig) - 5)

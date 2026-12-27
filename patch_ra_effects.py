@@ -37,6 +37,11 @@ OB_SEL_VA = 0x5EAC60
 OB_KEEP_VA = 0x5EA7CC
 BLOCK_OLD_VA = 0x5EA300
 H1_VA = 0x5EA3A0
+# 三幻神效果发动闪光标识：天空龙命中时用原生动画，巨神兵结算时补一次闪光
+SKY_FLASH_HELPER_VA = 0x5EA3D5      # H1 函数(0x5EA3A0+0x35)之后、H2(0x5EA400)之前的 43B 空洞
+SKY_FLASH_CALL_VA = 0x5D9C08        # 天空龙 CHECK 的 C_store：原 mov edx,esi; shl edx,8
+OB_FIRE_FX_VA = 0x5D9E20            # 已废弃的旧 STUB4 代码洞（0x5D9E20..0x5D9E3F）
+OB_FIRE_CALL_VA = 0x5EACBB          # 巨神兵选满2祭品后的原 call SOUND_VA
 
 ACTIVE_PLAYER = 0xA54E5C
 PHASE_WORD = 0xA577FA
@@ -119,10 +124,22 @@ MAIN_DISP_VA = 0x5EAD90
 OB_TICK_VA = EXT_SEC_VA + 0xDA0
 RA_DISPATCH_VA = EXT_SEC_VA + 0xE20
 PLACE_RA_VA = EXT_SEC_VA + 0xE80
-# 0x5EAAE0..0x5EAB20 的空闲 64 字节；旧巨神兵帮助钩子 help04 的 START 调用改到这里，
-# 使“本回合不能变表示形式”的巨神兵单击也走单击等待窗口，双击取消待发动。
-OB_HELP_PENDING_VA = 0x5EAAE0
+# 放到 .text 0x5D9FC4..0x5DA000 的 60B 尾部空洞（LOG_WRITTEN 0x5D9FC0..0x5D9FC4 之后），
+# 不再碰 .obk 0xA5E300 的 IS_LBUT_DOWN 函数，也不覆盖天空龙 AI_BRANCH。
+OB_HELP_PENDING_VA = 0x5D9FC4
 ENQ_WRAP_VA = EXT_SEC_VA + 0xF28
+# 巨神兵点击后弹出的原生选择框（与左轮手枪龙/时间魔术师相同的游戏内对话框）
+# 放在 .text 0x5D9F40..0x5D9FB1（原日志路径搬走后的空位，避开旧陷阱桩与 LOG_WRITTEN 0x5D9FC0）
+OB_CHOICE_VA = 0x5D9F40
+# 原生选择框显示中的每帧处理函数，紧跟在 OB_CHOICE_VA 之后，共用 0x5D9F40..0x5D9FC0 的 128B 空洞
+OB_PROMPT_TICK_VA = 0x5D9F60
+# 原生对话框文字放在攻击无效旧桩(0x5D9C21..0x5D9C54)后的空洞，避开 AI 免疫目标筛选旧桩
+OB_PROMPT_TEXT_VA = 0x5D9C54
+OB_PROMPT_TEXT = (
+    "@3发动@0@2欧贝利斯克的巨神兵@0的效果吗？\n\n"
+    "　　@3是@0：发动效果\n"
+    "　　@2否@0：变更表示形式"
+)
 TRAP_FILTER_VA = EXT_SEC_VA + 0x11E
 HUD_SYNC_VA = EXT_SEC_VA + 0x2BE
 
@@ -748,26 +765,31 @@ def main_disp_code():
 
 def obelisk_tick_code():
     """主循环每帧调用（仅翼神龙未选对象时）：
-    - 巨神兵单击等待窗口倒计时；倒计时到 0 才真正进入选祭品效果状态。
+    - OB_PEND_FRAME > 0：巨神兵单击等待窗口倒计时；到 0 弹出原生「是/否」选择框并置 -1。
+    - OB_PEND_FRAME < 0：转到 OB_PROMPT_TICK_VA 等待原生对话框关闭并处理选择（不再用 Win32 MessageBox）。
     - 选祭品状态长时间无操作自动取消，避免残留状态误把之后召唤的怪兽献祭。"""
     return f"""
         pushfd
         pushad
         mov eax, dword ptr [{hex(OB_PEND_FRAME)}]
         test eax, eax
+        js OT_PROMPT
         jz OT_CHECK_MODE
         dec eax
         mov dword ptr [{hex(OB_PEND_FRAME)}], eax
-        jnz OT_CHECK_MODE
+        jnz OT_DONE
         mov ebx, dword ptr [{hex(OB_PEND_ZONE)}]
-        mov dword ptr [{hex(OB_PEND_ZONE)}], -1
         test byte ptr [{hex(ACTIVE_PLAYER)}], 1
-        jz OT_CHECK_MODE
+        jz OT_PEND_CANCEL
         cmp ebx, 5
-        jae OT_CHECK_MODE
+        jae OT_PEND_CANCEL
         mov eax, ebx
-        call {hex(CAVE_START_VA)}
-        mov dword ptr [{hex(OB_IDLE_CNT)}], 0
+        call {hex(OB_CHOICE_VA)}
+        mov dword ptr [{hex(OB_PEND_FRAME)}], -1
+        jmp OT_DONE
+    OT_PEND_CANCEL:
+        mov dword ptr [{hex(OB_PEND_ZONE)}], -1
+        jmp OT_DONE
     OT_CHECK_MODE:
         cmp byte ptr [{hex(OB_MODE_T)}], 0
         je OT_DONE
@@ -776,7 +798,49 @@ def obelisk_tick_code():
         jb OT_DONE
         call {hex(CAVE_CLEAR_VA)}
         mov dword ptr [{hex(OB_IDLE_CNT)}], 0
+        jmp OT_DONE
+    OT_PROMPT:
+        jmp {hex(OB_PROMPT_TICK_VA)}
     OT_DONE:
+        popad
+        popfd
+        ret
+    """
+
+def obelisk_prompt_tick_code():
+    """原生选择框显示中的每帧处理（OB_TICK 已 pushfd/pushad 后跳转进来）：
+    - 原生对话框对象位于 [[0x5F3280]+0x1308]；[0xA53774] 为创建请求标志。
+    - 两者都为 0 表示对话框已关闭，读取 [0xA558B4]：1=是→发动效果，其余→变更表示形式。"""
+    return f"""
+        mov eax, dword ptr [0x5F3280]
+        test eax, eax
+        jz OP_CLOSED
+        cmp dword ptr [eax+0x1308], 0
+        jne OP_DONE
+        cmp byte ptr [0xA53774], 0
+        jne OP_DONE
+    OP_CLOSED:
+        xor eax, eax
+        mov dword ptr [{hex(OB_PEND_FRAME)}], eax
+        mov dword ptr [{hex(OB_IDLE_CNT)}], eax
+        mov ebx, dword ptr [{hex(OB_PEND_ZONE)}]
+        dec eax
+        mov dword ptr [{hex(OB_PEND_ZONE)}], eax
+        cmp ebx, 5
+        jae OP_DONE
+        cmp byte ptr [0xA558B4], 1
+        jne OP_CHANGE
+        mov eax, ebx
+        call {hex(CAVE_START_VA)}
+        jmp OP_DONE
+    OP_CHANGE:
+        push 0
+        push 0
+        push ebx
+        push 0x807F
+        call {hex(ENQ_VA)}
+        add esp, 0x10
+    OP_DONE:
         popad
         popfd
         ret
@@ -1161,6 +1225,8 @@ def ra_click_start_code():
     直接进入翼神龙主动效果选对象状态（解决召唤当回合点它提示不能变更攻击状态）。
     前置过滤放在 0x5D9ED0（避开 0x5D9F00 战斗记录数组），主体放在 .obk 0xFB4。"""
     return f"""
+        cmp dword ptr [{hex(OB_PEND_FRAME)}], 0
+        jl RC_RET
         test byte ptr [{hex(ACTIVE_PLAYER)}], 1
         jz RC_RET
         mov eax, dword ptr [{hex(PHASE_WORD)}]
@@ -1385,6 +1451,60 @@ def obelisk_help_pending_code():
         ret
     """
 
+def obelisk_choice_code():
+    """巨神兵单击后弹出游戏原生「是/否」选择框（与左轮手枪龙/时间魔术师同款 UI）：
+    - 0x5bf800 设置提示文本并请求创建原生 UI；5bf9a0(1,0) 指定为双按钮确认框。
+    - 非阻塞返回；OB_TICK 置 OB_PEND_FRAME=-1，之后由 OB_PROMPT_TICK 等待原生对话框关闭并读取结果。"""
+    return f"""
+        pushfd
+        pushad
+        push {hex(OB_PROMPT_TEXT_VA)}
+        call 0x5BF800
+        add esp, 4
+        push 0
+        push 1
+        call 0x5BF9A0
+        add esp, 8
+        popad
+        popfd
+        ret
+    """
+
+def sky_dragon_flash_code():
+    """天空龙命中时闪原生怪兽效果发动动画。
+    接到 0x5D9C08（原 mov edx,esi; shl edx,8 的 5 字节）：
+    EDX = 对手场上天空龙所在格指针，ESI = 新上场怪兽所属玩家。
+    仅我方(player1)天空龙调用 0xA5E200，之后补回原 mov/shl 指令。"""
+    return f"""
+        push eax
+        mov eax, esi
+        xor eax, 1
+        jz SF_DONE
+        mov eax, edx
+        sub eax, {hex(FIELD_P1_BASE)}
+        xor edx, edx
+        mov ecx, {hex(FIELD_ZONE_STRIDE)}
+        div ecx
+        call {hex(SHOW_KOOKA_VA)}
+    SF_DONE:
+        pop eax
+        mov edx, esi
+        shl edx, 8
+        ret
+    """
+
+def obelisk_fire_flash_code():
+    """巨神兵选满2只祭品、效果开始结算时闪原生怪兽效果发动动画，并补回原音效调用。
+    0x5EACBB 原 call SOUND_VA 改为 call 到这里；栈顶仍是原 push 1 参数。"""
+    return f"""
+        pushad
+        mov eax, dword ptr [0x5EA85C]
+        call {hex(SHOW_KOOKA_VA)}
+        popad
+        call {hex(SOUND_VA)}
+        ret
+    """
+
 def build_all():
     blobs = {}
     blobs[TRAP_FILTER_VA] = asm(trap_filter_code(), TRAP_FILTER_VA)
@@ -1409,16 +1529,24 @@ def build_all():
     blobs[RA_DISPATCH_VA] = asm(ra_dispatch_code(), RA_DISPATCH_VA)
     assert len(blobs[RA_DISPATCH_VA]) <= PLACE_RA_VA - RA_DISPATCH_VA, len(blobs[RA_DISPATCH_VA])
     blobs[OB_HELP_PENDING_VA] = asm(obelisk_help_pending_code(), OB_HELP_PENDING_VA)
-    assert len(blobs[OB_HELP_PENDING_VA]) <= 0x5EAB20 - OB_HELP_PENDING_VA, len(blobs[OB_HELP_PENDING_VA])
+    assert len(blobs[OB_HELP_PENDING_VA]) <= 0x5DA000 - OB_HELP_PENDING_VA, len(blobs[OB_HELP_PENDING_VA])
     blobs[PLACE_RA_VA] = asm(place_ra_code(), PLACE_RA_VA)
     blobs[ENQ_WRAP_VA] = asm(enq_wrapper_code(), ENQ_WRAP_VA)
     blobs[UI_FINAL_VA] = asm(ui_final_code(), UI_FINAL_VA)
     blobs[UI_STATE14_VA] = asm(ui_state14_code(), UI_STATE14_VA)
     blobs[AI_BRANCH_VA] = asm(ai_branch_code(), AI_BRANCH_VA)
     blobs[POLL_VA] = asm(poll_ra_code(), POLL_VA)
+    blobs[SKY_FLASH_HELPER_VA] = asm(sky_dragon_flash_code(), SKY_FLASH_HELPER_VA)
+    blobs[OB_FIRE_FX_VA] = asm(obelisk_fire_flash_code(), OB_FIRE_FX_VA)
+    assert SKY_FLASH_HELPER_VA + len(blobs[SKY_FLASH_HELPER_VA]) <= 0x5EA400
+    assert OB_FIRE_FX_VA + len(blobs[OB_FIRE_FX_VA]) <= 0x5D9E40
     blobs[RA_CLICK_A_VA] = asm(ra_click_start_code(), RA_CLICK_A_VA)
     blobs[RA_CLICK_TRAMP_VA] = jmp_bytes(RA_CLICK_TRAMP_VA, RA_CLICK_VA, 5)
     blobs[RA_CLICK_VA] = asm(ra_click_body_code(), RA_CLICK_VA)
+    blobs[OB_CHOICE_VA] = asm(obelisk_choice_code(), OB_CHOICE_VA)
+    assert len(blobs[OB_CHOICE_VA]) <= OB_PROMPT_TICK_VA - OB_CHOICE_VA, len(blobs[OB_CHOICE_VA])
+    blobs[OB_PROMPT_TICK_VA] = asm(obelisk_prompt_tick_code(), OB_PROMPT_TICK_VA)
+    assert len(blobs[OB_PROMPT_TICK_VA]) <= 0x5D9FC0 - OB_PROMPT_TICK_VA, len(blobs[OB_PROMPT_TICK_VA])
     blobs[HUD_SYNC_VA] = asm(hud_sync_code(), HUD_SYNC_VA)
     assert len(blobs[TRAP_FILTER_VA]) <= EXT_SEC_VA + 0x200 - TRAP_FILTER_VA, len(blobs[TRAP_FILTER_VA])
     assert len(blobs[TRAP_LOOKUP_VA]) <= 0x380 - 0x345, len(blobs[TRAP_LOOKUP_VA])
@@ -1427,6 +1555,7 @@ def build_all():
     assert len(blobs[POLL_VA]) <= 0x5EB000 - POLL_VA, len(blobs[POLL_VA])
     assert len(blobs[RA_CLICK_A_VA]) <= RA_CLICK_TRAMP_VA - RA_CLICK_A_VA, len(blobs[RA_CLICK_A_VA])
     assert len(blobs[RA_CLICK_TRAMP_VA]) <= 0x5D9F40 - RA_CLICK_TRAMP_VA
+    assert OB_CHOICE_VA >= 0x5D9F40 and OB_CHOICE_VA + len(blobs[OB_CHOICE_VA]) <= 0x5D9FC0
     assert len(blobs[RA_CLICK_VA]) <= EXT_SEC_VA + EXT_SEC_SIZE - RA_CLICK_VA, len(blobs[RA_CLICK_VA])
     # .obk 内所有块不能互相重叠，也不能压到 VARS_VA 的变量区
     ext = sorted((va, va + len(b), len(b)) for va, b in blobs.items() if va >= EXT_SEC_VA)
@@ -1477,9 +1606,6 @@ def mask_filter_code():
         jae MF_NEXT
         mov edx, esi
         shr edx, 4
-        movzx ecx, byte ptr [0xA577FA]
-        and ecx, 1
-        xor edx, ecx
         imul edx, edx, 0xD44
         imul eax, eax, 0x90
         add eax, edx
@@ -1766,6 +1892,57 @@ LEGACY_CAVE_RESTORE = [
         '01b903000000e863030000619dc3')),
 ]
 
+# 天空龙补丁会清空 0x5EA300..0x5EB000；以下旧版巨神兵选择/清理函数不包含在新 blobs 中，
+# 但主流程仍会调用，必须在天空龙补丁之后恢复，否则点巨神兵会跳进空代码。
+LEGACY_OBELISK_RESTORE = [
+    (0x5EA69F, bytes.fromhex(
+        '9c60833d50a85e0000740aa15ca85e00e88c040000a154a85e0083f8ff7405e87d040000'
+        'a158a85e0083f8ff7405e86e040000c70550a85e0000000000c70554a85e00ffffffff'
+        'c70558a85e00ffffffffc70560a85e0000000000619dc3')),
+    (0x5EAB60, bytes.fromhex('6a006a0051506a0de893f9ffff83c414c3')),
+    (0x5EABF0, bytes.fromhex(
+        '9c6089c383e307c70550a85e0001000000c70554a85e00ffffffffc70558a85e00ffffffff'
+        '891d5ca85e00a1fa77a500a360a85e0089d8e8f4feffff89d8e8cd3547006a01e80643e6ff'
+        '83c40489d8c1e00883c801b901000000e811ffffff619dc3')),
+    (0x5EAC60, bytes.fromhex(
+        '89d383e3073b1d54a85e00743b3b1d58a85e007433833d54a85e00ff7535891d54a85e00'
+        '89d8e895feffff6a01e8ae42e6ff83c40489d8c1e00883c801b901000000e8b9feffffc3'
+        '6a02e89142e6ff83c404c3891d58a85e006a01e88042e6ff83c4046a006a008b1558a85e00'
+        'c1e208a154a85e0009c252a15ca85e00c1e00883c801506a0ae815f8ffff83c414bf54a85e00'
+        'bb020000008b17b8578000006a006a005250e866e4fcff83c4108b17b8958000006a006a005250'
+        'e851e4fcff83c41083c7044b75d0e872f9ffffbf745da50031db69c3900000008d2c070fb74500'
+        '25ff0f000074363dff0f0000742f0fb7550289d1c1e90e83e10183e20131d183f9000f95c10fb6c9'
+        '83c102b879000000516a015350e8f5e3fcff83c4104383fb057cb06a01e8b541e6ff83c404c300')),
+]
+
+# 旧独立补丁脚本留下、当前主脚本尚未重新生成但钩子仍会跳入的代码桩。
+# 重建时必须原样恢复，否则钩子会跳进全零或被新代码覆盖的内存导致卡死。
+# .obk 0xA5E2FF..0xA5E345 是底包原有 IS_LBUT_DOWN(0xA5E300) 函数及对齐字节，必须保留
+OBK_BASE_TAIL_RESTORE = bytes.fromhex(
+    '00'
+    '5356a1c0e3a50085c075246880e3a500ff15d0a15d0085c0742668a0e3a50050ff15c8a15d0085c07416'
+    'a3c0e3a5006a01ffd066a900800f95c00fb6c05e5bc331c05e5bc3')
+
+LEGACY_COMPAT_STUBS = [
+    (0x5D9A97, 'f647060266894f06740af6c1027414e99ae2e2fff6c102740ae88b000000e98be2e2ffe974e2e2ff'),  # flip_fix
+    (0x5D9C21, '9c6089f10fb6461183e00fc1e0080fb6561083e20109c2e8c306010084c0750c619d8a561031c0e91333fbff619de94533fbff'),  # attack_negate
+    (0x5D9E40, '9c6089d989f083e00189fa83e20fc1e20809c2e8a804010084c0750c619da0ec77a500e95538fbff619de9e339fbff'),  # holy_lance
+    (0x5D9E70, '9c6089d989f083e00189fa83e20fc1e20809c2e87804010084c0750c619da0ec77a500e9ed38fbff619de9b339fbff'),  # magic_cylinder
+    (0x5D9EA0, '9c6089d989f083e00189fa83e20fc1e20809c2e84804010084c0750d619d83e6018d0476e94539fbff619de98239fbff'),  # weaken_mask
+    (0x5EA640, '9c608b4c24508b54241481e2ff0000000fb6c3c1e00809c2e8a3fcffff84c07537619d85c07c2c8d04408b04c5b0d05e0085c0741e31c988dd88d18b54242c5152ffd083c40885c00f843898fcffe97d97fcffe97c97fcff619de92798fcff'),  # immunity AI filter
+    (0x5EA728, '9c6089d989fa83e20189f083e00fc1e00809c2e8c0fbffff84c07512619d565753e832d1f8ff83c40ce91d2dfaff619de9162dfaff'),  # traphole
+]
+
+LEGACY_COMPAT_HOOKS = [
+    (0x407D2D, 6, '66894f067512', 0x5D9A97),
+    (0x58CF5B, 5, '8a561033c0', 0x5D9C21),
+    (0x58D6B8, 5, 'a0ec77a500', 0x5D9E40),
+    (0x58D780, 5, 'a0ec77a500', 0x5D9E70),
+    (0x58D808, 5, '83e6018d04', 0x5D9EA0),
+    (0x5B3DE5, 5, '85c07c2b8d', 0x5EA640),
+    (0x58D468, 5, '565753e810', 0x5EA728),
+]
+
 def apply_patch(data):
     blobs = build_all()
     # 取 .obk 文件偏移
@@ -1784,6 +1961,9 @@ def apply_patch(data):
     # 清掉以前误放在 0x3B0 的 HUD 代码，恢复 GetAsyncKeyState 字符串结尾与 LBUT_CACHE 原状
     data[raw + 0x3B0:raw + 0x3D0] = b'\x00' * 0x20
     data[raw + 0x345:raw + 0x380] = b'\x00' * (0x380 - 0x345)
+    # 恢复 .obk 0x2FF..0x345 的底包 IS_LBUT_DOWN 函数（之前误把帮助桩放到这里导致启动崩溃）
+    assert len(OBK_BASE_TAIL_RESTORE) == 0x345 - 0x2FF
+    data[raw + 0x2FF:raw + 0x345] = OBK_BASE_TAIL_RESTORE
     # 恢复 IS_LBUT_DOWN(0xA5E300) 依赖的 LoadLibraryA/GetProcAddress 字符串与函数指针缓存
     data[raw + 0x380:raw + 0x3D0] = bytes.fromhex(
         '7573657233322e646c6c000000000000000000000000000000000000000000004765744173796e634b657953746174650000000000000000000000000000000000000000000000000000000000000000')
@@ -1807,6 +1987,30 @@ def apply_patch(data):
     for va, legacy in LEGACY_CAVE_RESTORE:
         off = va - 0x400000
         data[off:off + len(legacy)] = legacy
+    # 恢复旧版巨神兵开始/选祭品/清理函数与变量（天空龙补丁会清空该区域）
+    for va, legacy in LEGACY_OBELISK_RESTORE:
+        off = va - 0x400000
+        data[off:off + len(legacy)] = legacy
+    struct.pack_into('<IIIII', data, 0x1EA850, 0, 0xFFFFFFFF, 0xFFFFFFFF, 0, 0)
+    # 恢复旧独立补丁仍被钩子跳入的代码桩（反转召唤/攻击无效/攻击反应陷阱/AI筛选/落穴）
+    for va, hexcode in LEGACY_COMPAT_STUBS:
+        code = bytes.fromhex(hexcode)
+        off = va - 0x400000
+        assert 0 <= off and off + len(code) <= len(data), hex(va)
+        data[off:off + len(code)] = code
+    # 恢复旧钩子，保证旧代码桩确实会被调用，而非继续指向空内存或被覆盖区
+    for va, n, orig_hex, target_va in LEGACY_COMPAT_HOOKS:
+        off = va - 0x400000
+        cur = bytes(data[off:off + n])
+        orig = bytes.fromhex(orig_hex)
+        hooked = jmp_bytes(va, target_va, n)
+        assert cur in (orig, hooked) or cur[0] == 0xE9, (hex(va), cur.hex())
+        data[off:off + n] = hooked
+    # 巨神兵原生选择框文本（放到攻击无效旧桩后的 92B 空洞，避开 AI 免疫目标筛选旧桩）
+    data[0x5D9C54 - 0x400000:0x5D9CB0 - 0x400000] = b'\x00' * (0x5D9CB0 - 0x5D9C54)
+    prompt_text = OB_PROMPT_TEXT.encode('gbk') + b'\x00'
+    assert len(prompt_text) <= 0x5D9CB0 - OB_PROMPT_TEXT_VA, len(prompt_text)
+    data[OB_PROMPT_TEXT_VA - 0x400000:OB_PROMPT_TEXT_VA - 0x400000 + len(prompt_text)] = prompt_text
     # ENQ 动作日志包装 + 三幻神特殊召唤（死者苏生等）落地与结束阶段送墓
     data[ENQ_VA - 0x400000:ENQ_VA - 0x400000 + 5] = jmp_bytes(ENQ_VA, ENQ_WRAP_VA)
     # BLOCK 跳板
@@ -1816,25 +2020,39 @@ def apply_patch(data):
     data[MAIN_HOOK_OFF:MAIN_HOOK_OFF + 5] = jmp_bytes(MAIN_HOOK_VA, MAIN_DISP_VA)
     data[R_HOOK_OFF:R_HOOK_OFF + 5] = jmp_bytes(R_HOOK_VA, R2_VA)
     data[PLACE_OFF:PLACE_OFF + 5] = jmp_bytes(PLACE_VA_HOOK, PLACE_RA_VA)
-    # AI分支已搬到新段；清掉旧地址区并恢复被长代码覆盖的巨神兵光圈函数
-    data[0x1EAA00:0x1EAAE0] = b'\x00' * 0xE0
+    # 0x5EAA00 已是天空龙补丁 AI_BRANCH 的新家，绝不能再清空；
+    # 巨神兵帮助待判定桩已搬去 .obk 0xA5E2FF，不再覆盖 AI_BRANCH。
     # 旧巨神兵帮助钩子 help04 -> MODE=0 的启动改走单击等待窗口（0x5EAAE0）
     hsrc = 0xA5E0F1
     cur = data[raw + 0xF1:raw + 0xF6]
     assert cur[0] == 0xE8, cur.hex()
     cold = hsrc + 5 + struct.unpack_from('<i', cur, 1)[0]
-    assert cold in (CAVE_START_VA, OB_HELP_PENDING_VA), hex(cold)
+    assert cold in (CAVE_START_VA, OB_HELP_PENDING_VA, 0x5EAAE0, EXT_SEC_VA + 0x2FF), hex(cold)
     data[raw + 0xF1:raw + 0xF6] = b'\xe8' + struct.pack('<i', OB_HELP_PENDING_VA - (hsrc + 5))
     # 魔法/陷阱不取对象全场破坏（雷击等）通用过滤：从目标掩码剔除三幻神
     mf = mask_filter_code()
     assert len(mf) <= 0x120, len(mf)
     data[MASK_FILTER_VA - 0x400000:MASK_FILTER_VA - 0x400000 + len(mf)] = mf
+    # 0x5EAA00..0x5EAAE0 已由通用目标过滤代码占用；清掉天空龙旧 AI_BRANCH 在 0x5EAAE0..0x5EAB1E 的尾部残留
+    assert MASK_FILTER_VA + len(mf) <= 0x5EAAE0, hex(MASK_FILTER_VA + len(mf))
+    data[0x1EAAE0:0x1EAB1E] = b'\x00' * (0x5EAB1E - 0x5EAAE0)
     data[MASK_FILTER_HOOK_OFF:MASK_FILTER_HOOK_OFF + 8] = jmp_bytes(MASK_FILTER_HOOK_VA, MASK_FILTER_VA, 8)
     data[HL_ADD_VA - 0x400000:HL_ADD_VA - 0x400000 + len(HL_ADD_CODE)] = HL_ADD_CODE
     data[HL_DEL_VA - 0x400000:HL_DEL_VA - 0x400000 + len(HL_DEL_CODE)] = HL_DEL_CODE
     data[AI_BRANCH_HOOK_OFF:AI_BRANCH_HOOK_OFF + 5] = jmp_bytes(AI_BRANCH_HOOK_VA, AI_BRANCH_VA)
     # 主循环每帧轮询翼神龙目标点击，不再依赖帮助提示回调
     data[POLL_HOOK_OFF:POLL_HOOK_OFF + 6] = jmp_bytes(POLL_HOOK_VA, POLL_VA, 6)
+    # 三幻神效果闪光：天空龙命中闪原生动画 / 巨神兵结算闪原生动画
+    sky_call = b'\xe8' + struct.pack('<i', SKY_FLASH_HELPER_VA - (SKY_FLASH_CALL_VA + 5))
+    sky_orig = bytes.fromhex('89f2c1e208')  # mov edx,esi; shl edx,8
+    cur = bytes(data[SKY_FLASH_CALL_VA - 0x400000:SKY_FLASH_CALL_VA - 0x400000 + 5])
+    assert cur in (sky_orig, sky_call), (hex(SKY_FLASH_CALL_VA), cur.hex())
+    data[SKY_FLASH_CALL_VA - 0x400000:SKY_FLASH_CALL_VA - 0x400000 + 5] = sky_call
+    ob_call = b'\xe8' + struct.pack('<i', OB_FIRE_FX_VA - (OB_FIRE_CALL_VA + 5))
+    cur = bytes(data[OB_FIRE_CALL_VA - 0x400000:OB_FIRE_CALL_VA - 0x400000 + 5])
+    if cur != ob_call:
+        assert cur[0] == 0xE8 and (OB_FIRE_CALL_VA + 5 + struct.unpack_from('<i', cur, 1)[0]) == SOUND_VA, cur.hex()
+        data[OB_FIRE_CALL_VA - 0x400000:OB_FIRE_CALL_VA - 0x400000 + 5] = ob_call
     return blobs
 
 # 前缀742字节事故遗留：这些地址曾被错误写入钩子/覆盖了导入名，打补丁前从底包恢复
