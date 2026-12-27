@@ -1,10 +1,10 @@
-# 🔴🔴🔴 只下载：Yu-Gi-Oh-20th-Anniversary-v2.4-full.7z 🔴🔴🔴
+# 🔴🔴🔴 只下载：Yu-Gi-Oh-20th-Anniversary-v2.5-full.7z 🔴🔴🔴
 
 ![只下载完整包，不要下源码](https://img.shields.io/badge/%F0%9F%94%B4_%E5%8F%AA%E4%B8%8B%E8%BD%BD%E5%AE%8C%E6%95%B4%E5%8C%85-%E5%8D%83%E4%B8%87%E4%B8%8D%E8%A6%81%E4%B8%8B%E6%BA%90%E7%A0%81%E5%8C%85-red?style=for-the-badge)
 
-> ## 🔴 只下载 `Yu-Gi-Oh-20th-Anniversary-v2.4-full.7z`（约 678 MB）
+> ## 🔴 只下载 `Yu-Gi-Oh-20th-Anniversary-v2.5-full.7z`（约 678 MB）
 1. 打开 **Releases** 页面：<https://github.com/15033577909/yugioh-poc-god-cards/releases/latest>
-2. 只点击下载 **`Yu-Gi-Oh-20th-Anniversary-v2.4-full.7z`**
+2. 只点击下载 **`Yu-Gi-Oh-20th-Anniversary-v2.5-full.7z`**
 3. 解压后把文件夹放到 **C 盘根目录**，路径必须是：
    ```text
    C:\Yu-Gi-Oh! Power of Chaos 20th Anniversary
@@ -22,6 +22,8 @@
 - 三幻神陷阱卡、怪兽效果免疫；魔法卡效果可影响一回合
 - 翼神龙三祭品召唤 / 特殊召唤 LP 与攻击力规则
 - 巨神兵单击发动效果、双击切换表示形式，避免误触献祭
+- 修复目标选择掩码，执着的老魔术师翻转、激流葬不再误破坏三幻神
+- 天空龙 / 巨神兵发动效果时增加原生闪光标识
 - 修复启动崩溃问题
 
 ## 源码
