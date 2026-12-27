@@ -2,7 +2,7 @@
 
 ![只下载完整包，不要下源码](https://img.shields.io/badge/%F0%9F%94%B4_%E5%8F%AA%E4%B8%8B%E8%BD%BD%E5%AE%8C%E6%95%B4%E5%8C%85-%E5%8D%83%E4%B8%87%E4%B8%8D%E8%A6%81%E4%B8%8B%E6%BA%90%E7%A0%81%E5%8C%85-red?style=for-the-badge)
 
-> ## 🔴 只下载 `Yu-Gi-Oh-20th-Anniversary-v2.5-full.7z`（约 678 MB）
+> ## 🔴 只下载 `Yu-Gi-Oh-20th-Anniversary-v2.5-full.7z`（约 593 MB）
 1. 打开 **Releases** 页面：<https://github.com/15033577909/yugioh-poc-god-cards/releases/latest>
 2. 只点击下载 **`Yu-Gi-Oh-20th-Anniversary-v2.5-full.7z`**
 3. 解压后把文件夹放到 **C 盘根目录**，路径必须是：
