@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>欧西里斯的天空龙 · 神之降临</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@600;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap">
+<style>
+  :root{
+    --gold:#e9c27a; --gold2:#ffd88a; --crimson:#b61626;
+    --ink:#05070d;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;
+    font-family:"Noto Sans SC","Microsoft YaHei","PingFang SC",system-ui,sans-serif;}
+  #frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:min(100vw,177.7778vh);height:min(100vh,56.25vw);
+    background:#02040a;overflow:hidden;box-shadow:0 0 90px rgba(0,0,0,.85);}
+  #scene{display:block;width:100%;height:100%;}
+  #vignette{position:absolute;inset:0;pointer-events:none;z-index:5;
+    background:
+      radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 42%, rgba(0,0,0,.5) 100%),
+      linear-gradient(180deg, rgba(0,0,0,.38) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 76%, rgba(0,0,0,.6) 100%);}
+  #scanlines{position:absolute;inset:0;pointer-events:none;z-index:6;opacity:.07;mix-blend-mode:overlay;
+    background:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 3px);}
+
+  /* ===== 开始界面 ===== */
+  #startScreen{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;text-align:center;
+    background:radial-gradient(ellipse at 50% 44%, rgba(11,17,32,.58) 0%, rgba(2,3,8,.86) 66%, rgba(0,0,0,.96) 100%);
+    transition:opacity .6s ease, visibility .6s ease;}
+  #startScreen.hide{opacity:0;visibility:hidden;pointer-events:none;}
+  .start-inner{padding:2vh 6vw;max-width:960px;}
+  .eyebrow{letter-spacing:.42em;font-size:clamp(9px,1.02vw,13px);color:#8fa6c8;margin-bottom:2.4vh;text-transform:uppercase;}
+  h1{font-family:"Noto Serif SC","Songti SC",serif;font-weight:900;font-size:clamp(30px,6.15vw,86px);
+    letter-spacing:.07em;margin:0;line-height:1.06;white-space:nowrap;
+    background:linear-gradient(180deg,#fff4d8 0%,#ffcf7c 46%,#c67a2b 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 8px 26px rgba(255,80,30,.28));}
+  .jp{margin-top:1.9vh;font-family:"Noto Serif SC",serif;font-size:clamp(12px,1.7vw,21px);letter-spacing:.16em;color:#ffdca0;}
+  .lede{margin:2.2vh auto 0;font-size:clamp(11px,1.16vw,16px);line-height:1.95;color:#b9c5d8;letter-spacing:.06em;}
+  #startBtn{margin-top:4vh;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:12px;
+    padding:1.02em 2.6em;border-radius:999px;border:1px solid rgba(255,208,130,.62);
+    background:linear-gradient(180deg, rgba(146,20,30,.86), rgba(68,6,14,.92));
+    color:#ffe9c4;font-size:clamp(13px,1.3vw,18px);letter-spacing:.24em;font-weight:700;
+    font-family:"Noto Serif SC","Songti SC",serif;cursor:pointer;
+    box-shadow:0 0 0 0 rgba(255,180,90,.45),0 12px 34px rgba(170,28,20,.4);
+    transition:transform .2s ease, box-shadow .25s ease, filter .2s ease;}
+  #startBtn:hover{transform:translateY(-2px);filter:brightness(1.16);box-shadow:0 0 0 6px rgba(255,180,90,.08),0 16px 44px rgba(230,50,30,.5);}
+  #startBtn:disabled{opacity:.55;cursor:wait;}
+  .hint{margin-top:2.2vh;font-size:clamp(9px,.98vw,12px);letter-spacing:.2em;color:#7f8da4;}
+
+  /* ===== 播放 UI ===== */
+  #hud{position:absolute;inset:0;pointer-events:none;z-index:20;}
+  #topbar{position:absolute;top:2.6vh;left:3.2vw;right:3.2vw;display:flex;justify-content:space-between;align-items:center;
+    font-size:clamp(8px,.92vw,12px);letter-spacing:.3em;color:rgba(226,235,250,.55);}
+  #topbar .brand{font-family:"Noto Serif SC",serif;letter-spacing:.4em;color:rgba(255,220,170,.72);}
+  #progressWrap{position:absolute;left:3.2vw;right:3.2vw;bottom:2.5vh;height:1px;background:rgba(255,255,255,.14);}
+  #progressBar{height:100%;width:0%;background:linear-gradient(90deg,#ff9a3c,#ffdd9b);box-shadow:0 0 12px rgba(255,180,90,.65);}
+  #subs{position:absolute;left:5%;right:5%;bottom:8.2%;text-align:center;opacity:0;transform:translateY(10px);
+    transition:opacity .3s ease, transform .35s ease;}
+  #subs.show{opacity:1;transform:translateY(0);}
+  #subJp{font-family:"Noto Serif SC","Songti SC",serif;font-weight:700;font-size:clamp(15px,2.25vw,32px);
+    letter-spacing:.12em;color:#fff4dd;line-height:1.35;
+    text-shadow:0 2px 4px rgba(0,0,0,.95),0 0 24px rgba(255,140,60,.55);}
+  #subCn{margin-top:.55em;font-size:clamp(10px,1.12vw,15px);letter-spacing:.16em;color:rgba(206,222,244,.88);
+    text-shadow:0 2px 4px rgba(0,0,0,.95);}
+  #replayBtn,#muteBtn{position:absolute;pointer-events:auto;cursor:pointer;border:1px solid rgba(255,214,150,.3);
+    background:rgba(8,10,18,.52);color:#ffe2b0;border-radius:999px;font-family:"Noto Sans SC",sans-serif;
+    letter-spacing:.14em;font-size:clamp(10px,.98vw,13px);padding:.62em 1.2em;
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:all .2s ease;}
+  #replayBtn{right:3.2vw;bottom:6.4vh;opacity:0;visibility:hidden;}
+  #replayBtn.show{opacity:1;visibility:visible;}
+  #muteBtn{right:3.2vw;top:6.6vh;padding:.5em .82em;}
+  #replayBtn:hover,#muteBtn:hover{border-color:rgba(255,214,150,.8);background:rgba(54,15,17,.75);}
+  #errBox{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;display:none;max-width:80%;
+    font-size:14px;line-height:1.8;color:#ffb4b4;text-align:center;background:rgba(0,0,0,.72);padding:22px 26px;border-radius:14px;}
+  @media (max-aspect-ratio: 4/5){
+    #topbar{letter-spacing:.16em;}
+    #replayBtn{bottom:8vh;}
+  }
+</style>
+</head>
+<body>
+<div id="frame">
+  <canvas id="scene"></canvas>
+  <div id="vignette"></div>
+  <div id="scanlines"></div>
+
+  <!-- ===== 开始界面 ===== -->
+  <div id="startScreen">
+    <div class="start-inner">
+      <div class="eyebrow">THREE.JS · 程序化 3D 过场</div>
+      <h1>欧西里斯的天空龙</h1>
+      <div class="jp">天空に雷鳴轟く混沌の時——</div>
+      <p class="lede">风暴裂空，双口吐雷。<br>用浏览器实时渲染一场「神之降临」。</p>
+      <button id="startBtn" disabled>正在调度雷电…</button>
+      <div class="hint">约 10 秒 · 建议开启声音 · 全程程序化生成</div>
+    </div>
+  </div>
+
+  <!-- ===== 播放 UI ===== -->
+  <div id="hud">
+    <div id="topbar">
+      <span class="brand">SLIFER · THE SKY DRAGON</span>
+      <span id="clock">00.0 / 10.0</span>
+    </div>
+    <div id="progressWrap"><div id="progressBar"></div></div>
+    <div id="subs"><div id="subJp"></div><div id="subCn"></div></div>
+    <button id="muteBtn" title="声音开关">♪</button>
+    <button id="replayBtn">↻ 重播</button>
+  </div>
+  <div id="errBox"></div>
+</div>
+
+<script type="module">
+/* ============================================================
+   《欧西里斯的天空龙 · 神之降临》 Three.js 实时过场动画
+   全程程序化建模 / 程序化贴图 / WebAudio 合成音效
+   ============================================================ */
+const boot = async () => {
+  let THREE;
+  try {
+    THREE = await import('https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
+  } catch (e1) {
+    try {
+      THREE = await import('https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js');
+    } catch (e2) {
+      throw new Error('Three.js 加载失败：' + e2.message);
+    }
+  }
+  main(THREE);
+};
+
+function main(THREE){
+  const $ = id => document.getElementById(id);
+  const clamp = (v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+  const lerp = (a,b,t)=>a+(b-a)*t;
+  const smooth = (t)=>{ t=clamp(t); return t*t*(3-2*t); };
+  const easeOut = (t)=>{ t=clamp(t); return 1-Math.pow(1-t,3); };
+  const rand = (a,b)=>a+Math.random()*(b-a);
+  const V3 = (x,y,z)=>new THREE.Vector3(x,y,z);
+
+  /* ---------- 渲染器 / 场景 / 相机 ---------- */
+  const frame = $('frame'), canvas = $('scene');
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false, powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.25;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x03050c);
+  scene.fog = new THREE.FogExp2(0x050915, 0.0056);
+
+  const camera = new THREE.PerspectiveCamera(55, 16/9, 0.1, 900);
+  function resize(){
+    const w = frame.clientWidth || 1280, h = frame.clientHeight || 720;
+    renderer.setSize(w, h, false);
+    camera.aspect = w/h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  /* ---------- 程序化 Canvas 贴图 ---------- */
+  function canvasTex(w,h,draw,opts={}){
+    const c = document.createElement('canvas'); c.width=w; c.height=h;
+    const g = c.getContext('2d'); draw(g,w,h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = opts.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+    if(opts.repeat){ t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(opts.repeat[0], opts.repeat[1]); }
+    t.anisotropy = 4;
+    return t;
+  }
+
+  // 云朵贴图
+  const cloudTex = canvasTex(256,256,(g,w,h)=>{
+    for(let i=0;i<46;i++){
+      const x=w/2+rand(-w*.28,w*.28), y=h/2+rand(-h*.22,h*.22), r=rand(w*.07,w*.2);
+      const gr=g.createRadialGradient(x,y,0,x,y,r);
+      gr.addColorStop(0,'rgba(255,255,255,.34)');
+      gr.addColorStop(.55,'rgba(255,255,255,.16)');
+      gr.addColorStop(1,'rgba(255,255,255,0)');
+      g.fillStyle=gr; g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fill();
+    }
+  });
+
+  // 柔光贴图
+  const glowTex = canvasTex(128,128,(g,w,h)=>{
+    const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
+    gr.addColorStop(0,'rgba(255,255,255,1)');
+    gr.addColorStop(.25,'rgba(255,255,255,.75)');
+    gr.addColorStop(.55,'rgba(255,255,255,.22)');
+    gr.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=gr; g.fillRect(0,0,w,h);
+  });
+
+  // 龙鳞贴图
+  const scaleTex = canvasTex(256,256,(g,w,h)=>{
+    const grad=g.createLinearGradient(0,0,0,h);
+    grad.addColorStop(0,'#a51625'); grad.addColorStop(.5,'#8f1220'); grad.addColorStop(1,'#720d1a');
+    g.fillStyle=grad; g.fillRect(0,0,w,h);
+    const cell=32;
+    for(let row=-1;row<h/cell+1;row++){
+      for(let col=-1;col<w/cell+2;col++){
+        const ox=(row%2?cell/2:0);
+        const x=col*cell+ox, y=row*cell;
+        g.beginPath();
+        g.moveTo(x, y+cell*0.05);
+        g.quadraticCurveTo(x+cell*0.5, y+cell*0.25, x+cell, y+cell*0.05);
+        g.strokeStyle='rgba(20,0,4,.42)'; g.lineWidth=2.4; g.stroke();
+        g.beginPath();
+        g.moveTo(x+cell*0.15, y+cell*0.22);
+        g.quadraticCurveTo(x+cell*0.5, y+cell*0.5, x+cell*0.85, y+cell*0.22);
+        g.strokeStyle='rgba(255,120,120,.16)'; g.lineWidth=1.3; g.stroke();
+      }
+    }
+    // 细微噪点
+    for(let i=0;i<1400;i++){
+      g.fillStyle=`rgba(${rand(140,210)|0},${rand(20,50)|0},${rand(30,60)|0},${rand(.02,.08)})`;
+      g.fillRect(rand(0,w),rand(0,h),rand(1,3),rand(1,3));
+    }
+  }, {repeat:[12,2]});
+
+  // 石材贴图
+  const stoneTex = canvasTex(512,512,(g,w,h)=>{
+    g.fillStyle='#14141f'; g.fillRect(0,0,w,h);
+    for(let i=0;i<9000;i++){
+      const v=(26+Math.random()*52)|0;
+      g.fillStyle=`rgba(${v+12},${v+8},${v+4},${rand(.06,.26)})`;
+      const s=rand(1,4); g.fillRect(rand(0,w),rand(0,h),s,s);
+    }
+    for(let i=0;i<28;i++){
+      g.strokeStyle='rgba(0,0,0,.3)'; g.lineWidth=rand(1,2.4);
+      g.beginPath(); g.moveTo(rand(0,w),rand(0,h)); g.lineTo(rand(0,w),rand(0,h)); g.stroke();
+    }
+  }, {repeat:[18,18]});
+
+  // 象形文字画布（mode: 'color' 带石底金色字；'mask' 黑底白字用于自发光）
+  function drawGlyphs(g,w,h,cols,rows,mode){
+    if(mode==='mask'){ g.fillStyle='#000'; g.fillRect(0,0,w,h); }
+    else {
+      const grad=g.createLinearGradient(0,0,0,h);
+      grad.addColorStop(0,'#262838'); grad.addColorStop(1,'#13131e');
+      g.fillStyle=grad; g.fillRect(0,0,w,h);
+      for(let i=0;i<1600;i++){
+        const v=rand(110,170)|0;
+        g.fillStyle=`rgba(${v},${v-12},${v-30},${rand(.02,.08)})`;
+        const s=rand(1,4); g.fillRect(rand(0,w),rand(0,h),s,s);
+      }
+    }
+    const col = mode==='mask' ? '#fff' : '#efbc62';
+    const cw=w/cols, ch=h/rows;
+    const seedRand = (()=>{ let s=1337+cols*7+rows; return ()=>{ s=(s*9301+49297)%233280; return s/233280; }; })();
+    for(let r=0;r<rows;r++){
+      for(let c=0;c<cols;c++){
+        const cx=(c+.5)*cw, cy=(r+.5)*ch, s=Math.min(cw,ch)*.33;
+        const kind=Math.floor(seedRand()*6);
+        g.save(); g.translate(cx,cy); g.strokeStyle=col; g.fillStyle=col;
+        g.lineWidth=Math.max(1.6,s*.15); g.lineCap='round'; g.lineJoin='round';
+        if(kind===0){ // 日轮
+          g.beginPath(); g.arc(0,0,s*.5,0,Math.PI*2); g.stroke();
+          g.beginPath(); g.arc(0,0,s*.13,0,Math.PI*2); g.fill();
+        } else if(kind===1){ // 生命之符
+          g.beginPath(); g.ellipse(0,-s*.42,s*.26,s*.36,0,0,Math.PI*2); g.stroke();
+          g.beginPath(); g.moveTo(0,-s*.06); g.lineTo(0,s*.72);
+          g.moveTo(-s*.38,s*.06); g.lineTo(s*.38,s*.06); g.stroke();
+        } else if(kind===2){ // 荷鲁斯之眼
+          g.beginPath(); g.moveTo(-s*.66,0); g.quadraticCurveTo(0,-s*.5,s*.66,0);
+          g.quadraticCurveTo(0,s*.42,-s*.66,0); g.stroke();
+          g.beginPath(); g.arc(0,-s*.02,s*.14,0,Math.PI*2); g.fill();
+          g.beginPath(); g.moveTo(-s*.12,s*.26); g.lineTo(-s*.32,s*.58);
+          g.moveTo(s*.18,s*.24); g.lineTo(s*.42,s*.46); g.stroke();
+        } else if(kind===3){ // 水波
+          g.beginPath();
+          for(let i=-2;i<=2;i++) g.lineTo(i*s*.3,(i%2===0?-1:1)*s*.2);
+          g.stroke();
+          g.beginPath(); g.moveTo(-s*.58,s*.36); g.lineTo(s*.58,s*.36); g.stroke();
+        } else if(kind===4){ // 金字塔
+          g.beginPath(); g.moveTo(0,-s*.62); g.lineTo(s*.58,s*.32); g.lineTo(-s*.58,s*.32); g.closePath(); g.stroke();
+          g.beginPath(); g.moveTo(-s*.5,s*.52); g.lineTo(s*.5,s*.52); g.stroke();
+        } else { // 羽翼
+          g.beginPath(); g.moveTo(-s*.5,s*.4); g.quadraticCurveTo(-s*.2,-s*.25,s*.12,-s*.6);
+          g.quadraticCurveTo(s*.34,-s*.02,s*.12,s*.45); g.stroke();
+          g.beginPath(); g.moveTo(-s*.22,s*.12); g.lineTo(-s*.58,s*.45); g.stroke();
+        }
+        g.restore();
+      }
+    }
+    const bc = mode==='mask' ? 'rgba(255,255,255,.85)' : 'rgba(233,184,92,.55)';
+    g.strokeStyle=bc; g.lineWidth=Math.max(3,w*.012); g.strokeRect(w*.02,h*.015,w*.96,h*.97);
+  }
+  const glyphColorCanvas = document.createElement('canvas'); glyphColorCanvas.width=512; glyphColorCanvas.height=768;
+  drawGlyphs(glyphColorCanvas.getContext('2d'),512,768,6,10,'color');
+  const glyphMaskCanvas = document.createElement('canvas'); glyphMaskCanvas.width=512; glyphMaskCanvas.height=768;
+  drawGlyphs(glyphMaskCanvas.getContext('2d'),512,768,6,10,'mask');
+  const glyphMap = new THREE.CanvasTexture(glyphColorCanvas); glyphMap.colorSpace=THREE.SRGBColorSpace;
+  const glyphMask = new THREE.CanvasTexture(glyphMaskCanvas); glyphMask.colorSpace=THREE.SRGBColorSpace;
+
+  // 小尺寸象形文字条（方尖碑 / 悬浮石碑）
+  const stripColorCanvas = document.createElement('canvas'); stripColorCanvas.width=128; stripColorCanvas.height=512;
+  drawGlyphs(stripColorCanvas.getContext('2d'),128,512,2,8,'color');
+  const stripMaskCanvas = document.createElement('canvas'); stripMaskCanvas.width=128; stripMaskCanvas.height=512;
+  drawGlyphs(stripMaskCanvas.getContext('2d'),128,512,2,8,'mask');
+  const stripMap = new THREE.CanvasTexture(stripColorCanvas); stripMap.colorSpace=THREE.SRGBColorSpace;
+  const stripMask = new THREE.CanvasTexture(stripMaskCanvas); stripMask.colorSpace=THREE.SRGBColorSpace;
+
+  /* ---------- 灯光 ---------- */
+  const hemi = new THREE.HemisphereLight(0x5c70a8, 0x190b0b, 1.0);
+  scene.add(hemi);
+  const moon = new THREE.DirectionalLight(0x7f9fe0, 1.1);
+  moon.position.set(-34, 62, 26); scene.add(moon);
+  const keyLight = new THREE.DirectionalLight(0xffc9b0, 0.5);
+  keyLight.position.set(16, 42, 34); scene.add(keyLight);
+  const flashLight = new THREE.DirectionalLight(0xcfe6ff, 0);
+  flashLight.position.set(8, 70, 45); scene.add(flashLight);
+  const dragonRim = new THREE.PointLight(0xff4a2e, 680, 95, 2);
+  dragonRim.position.set(5, 27, 13); scene.add(dragonRim);
+  const goldLight = new THREE.PointLight(0xffb24a, 0, 150, 2);
+  goldLight.position.set(0, 14, -18); scene.add(goldLight);
+
+  /* ---------- 天空穹顶 ---------- */
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite:false, fog:false,
+    uniforms:{ top:{value:new THREE.Color(0x01020a)}, bottom:{value:new THREE.Color(0x0c1932)}, flash:{value:0} },
+    vertexShader:`varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader:`uniform vec3 top; uniform vec3 bottom; uniform float flash; varying vec3 vDir;
+      void main(){ float h=normalize(vDir).y*.5+.5; vec3 c=mix(bottom,top,smoothstep(.16,.82,h));
+        c += vec3(.22,.36,.66)*flash*smoothstep(.25,.8,h);
+        gl_FragColor=vec4(c,1.0); }`
+  });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(460, 32, 16), skyMat);
+  scene.add(skyDome);
+
+  /* ---------- 云层 ---------- */
+  const cloudBase = new THREE.Color(0x1c2a49);
+  const cloudFlash = new THREE.Color(0x86a8e0);
+  const cloudTemplates = [];
+  for(let i=0;i<4;i++){
+    cloudTemplates.push(new THREE.SpriteMaterial({
+      map: cloudTex, color: cloudBase.clone(), transparent:true, opacity: .5 + i*.07,
+      depthWrite:false
+    }));
+  }
+  const cloudMats = [];
+  const cloudGroup = new THREE.Group(); scene.add(cloudGroup);
+  const cloudSprites = [];
+  function addCloud(x,y,z,s,op,rot){
+    const mat = cloudTemplates[Math.floor(Math.random()*cloudTemplates.length)].clone();
+    mat.opacity = op; mat.rotation = rot;
+    const sp = new THREE.Sprite(mat);
+    sp.position.set(x,y,z); sp.scale.set(s*1.75, s, 1);
+    sp.userData = {bx:x, by:y, sp: rand(.08,.22), ph: rand(0,6.28)};
+    cloudGroup.add(sp); cloudMats.push(mat); cloudSprites.push(sp);
+  }
+  // 云层只布置在舞台后方与两侧，保证镜头与天空龙之间永远没有云遮挡
+  for(let i=0;i<32;i++){
+    addCloud(rand(-120,120), rand(0,62), rand(-125,-42), rand(42,82), rand(.45,.75), rand(0,6.28));
+  }
+  for(let i=0;i<14;i++){
+    const side = i%2 ? 1 : -1;
+    addCloud(side*rand(82,128), rand(2,60), rand(-35,10), rand(42,70), rand(.45,.7), rand(0,6.28));
+  }
+  for(let i=0;i<10;i++){
+    addCloud(rand(-80,80), rand(45,68), rand(-105,-50), rand(46,76), rand(.42,.62), rand(0,6.28));
+  }
+
+  /* ---------- 古埃及神殿 ---------- */
+  const stoneMat = new THREE.MeshStandardMaterial({map:stoneTex, color:0xa9a7bd, roughness:.92, metalness:.05});
+  const darkStoneMat = new THREE.MeshStandardMaterial({map:stoneTex, color:0x6d6d85, roughness:.95, metalness:.04});
+  const glyphMat = new THREE.MeshStandardMaterial({
+    map: glyphMap, emissive: 0xffc45e, emissiveMap: glyphMask, emissiveIntensity: 0.24,
+    roughness:.8, metalness:.1
+  });
+  const stripMat = new THREE.MeshStandardMaterial({
+    map: stripMap, emissive: 0xffc45e, emissiveMap: stripMask, emissiveIntensity: 0.2,
+    roughness:.8, metalness:.1
+  });
+
+  // 地面
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(460,460), darkStoneMat);
+  ground.rotation.x = -Math.PI/2; ground.position.y = 0; scene.add(ground);
+  // 圆形祭台
+  const daisMat = new THREE.MeshStandardMaterial({map:stoneTex, color:0x8c8aa1, roughness:.9});
+  const dais = new THREE.Mesh(new THREE.CylinderGeometry(30,33,1.2,72), daisMat);
+  dais.position.y = .6; scene.add(dais);
+  const dais2 = new THREE.Mesh(new THREE.CylinderGeometry(21,23,1.0,72), daisMat);
+  dais2.position.y = 1.6; scene.add(dais2);
+  // 金色法阵光环
+  const ringMat = new THREE.MeshBasicMaterial({color:0xffbf5e, transparent:true, opacity:.16, blending:THREE.AdditiveBlending, depthWrite:false});
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(26.5,.14,6,140), ringMat);
+  ring.rotation.x = Math.PI/2; ring.position.y = 1.26; scene.add(ring);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(19,.09,6,120), ringMat);
+  ring2.rotation.x = Math.PI/2; ring2.position.y = 2.14; scene.add(ring2);
+
+  // 中央巨型石碑
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(21,26,1.6), stoneMat);
+  slab.position.set(0,13,-25); scene.add(slab);
+  const slabCap = new THREE.Mesh(new THREE.ConeGeometry(11.5,4.2,4), darkStoneMat);
+  slabCap.rotation.y = Math.PI/4; slabCap.position.set(0,28.1,-25); scene.add(slabCap);
+  const glyphPlane = new THREE.Mesh(new THREE.PlaneGeometry(18.2,23.6), glyphMat);
+  glyphPlane.position.set(0,13,-24.15); scene.add(glyphPlane);
+  // 石碑顶部金边
+  const goldEdgeMat = new THREE.MeshBasicMaterial({color:0xffcf7a, transparent:true, opacity:.35, blending:THREE.AdditiveBlending, depthWrite:false});
+  const goldEdge = new THREE.Mesh(new THREE.TorusGeometry(10.6,.1,4,4), goldEdgeMat);
+  goldEdge.rotation.z = Math.PI/4; goldEdge.scale.y = 1.28; goldEdge.position.set(0,16,-24.05); scene.add(goldEdge);
+
+  // 方尖碑
+  function makeObelisk(x,z,h,scale=1){
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.7,h,2.7), stoneMat);
+    body.position.y = h/2; g.add(body);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(2.15,3.4,4), darkStoneMat);
+    tip.rotation.y = Math.PI/4; tip.position.y = h+1.7; g.add(tip);
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.7,h*.62), stripMat);
+    strip.position.set(0,h*.55,1.37); g.add(strip);
+    const stripBack = strip.clone(); stripBack.position.z = -1.37; stripBack.rotation.y = Math.PI; g.add(stripBack);
+    g.position.set(x,0,z); g.scale.setScalar(scale);
+    scene.add(g); return g;
+  }
+  makeObelisk(-25,-9,22,1.0);
+  makeObelisk(25,-9,22,1.0);
+  makeObelisk(-38,-34,28,1.25);
+  makeObelisk(38,-34,28,1.25);
+
+  // 石柱
+  function makeColumn(x,z,h){
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(5.2,1.2,5.2), darkStoneMat); base.position.y = .6; g.add(base);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.45,1.75,h,14), stoneMat); shaft.position.y = h/2 + 1.2; g.add(shaft);
+    const capital = new THREE.Mesh(new THREE.CylinderGeometry(2.8,1.55,2.2,8), darkStoneMat); capital.position.y = h + 2.3; g.add(capital);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(6,1.3,6), stoneMat); top.position.y = h + 4.05; g.add(top);
+    g.position.set(x,0,z); scene.add(g); return g;
+  }
+  makeColumn(-18.5,-11,17);
+  makeColumn(18.5,-11,17);
+  makeColumn(-31,-28,21);
+  makeColumn(31,-28,21);
+  makeColumn(-11,-36,23);
+  makeColumn(11,-36,23);
+
+  // 远景金字塔
+  function makePyramid(x,y,z,s){
+    const m = new THREE.Mesh(new THREE.ConeGeometry(72*s,50*s,4), new THREE.MeshStandardMaterial({color:0x101522, roughness:1}));
+    m.rotation.y = Math.PI/4; m.position.set(x,y,z); scene.add(m); return m;
+  }
+  makePyramid(-72,25,-170,1.1);
+  makePyramid(92,19,-190,1.35);
+
+  // 悬浮古碑（近景，随金色文字点亮）
+  const floatStela = new THREE.Group();
+  const fsBody = new THREE.Mesh(new THREE.BoxGeometry(4.8,6.8,.7), stoneMat); floatStela.add(fsBody);
+  const fsGlyph = new THREE.Mesh(new THREE.PlaneGeometry(4.0,5.9), stripMat); fsGlyph.position.z = .37; floatStela.add(fsGlyph);
+  floatStela.position.set(11.5, 21.5, 0.5);
+  floatStela.rotation.set(-0.06, -0.42, 0.07);
+  scene.add(floatStela);
+
+  // 浮尘 / 火星
+  function makeParticles(count, area, color, size, opacity){
+    const geo = new THREE.BufferGeometry();
+    const arr = new Float32Array(count*3);
+    const seeds = [];
+    for(let i=0;i<count;i++){
+      const a = rand(0,Math.PI*2), r = Math.sqrt(Math.random())*area.r;
+      arr[i*3] = Math.cos(a)*r;
+      arr[i*3+1] = rand(1, area.h);
+      arr[i*3+2] = Math.sin(a)*r - area.zShift;
+      seeds.push({sp: rand(.4,1.6), ph: rand(0,Math.PI*2)});
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(arr,3));
+    const mat = new THREE.PointsMaterial({color, size, transparent:true, opacity, blending:THREE.AdditiveBlending, depthWrite:false, sizeAttenuation:true});
+    const pts = new THREE.Points(geo, mat); scene.add(pts);
+    return {pts, geo, arr, seeds, mat, count};
+  }
+  const dust = makeParticles(520, {r:56, h:46, zShift:8}, 0xffc98a, .22, .42);
+  const embers = makeParticles(160, {r:34, h:26, zShift:10}, 0xff6b3a, .34, .55);
+
+  /* ---------- 闪电系统 ---------- */
+  const glowTexSpriteMat = (color, opacity=1)=>new THREE.SpriteMaterial({
+    map: glowTex, color, transparent:true, opacity, blending:THREE.AdditiveBlending, depthWrite:false
+  });
+  const bolts = [], impactGlows = [];
+  let flashEnergy = 0, shake = 0;
+
+  function buildBolt(start, end, opts={}){
+    const {radius=.22, branches=2, color=0xc8f0ff, jag=1, segments=14} = opts;
+    const group = new THREE.Group();
+    const dir = new THREE.Vector3().subVectors(end,start);
+    const len = dir.length();
+    const pts = [];
+    for(let i=0;i<=segments;i++){
+      const t=i/segments, p=start.clone().lerp(end,t);
+      if(i>0 && i<segments){
+        p.x += rand(-1,1)*len*.055*jag;
+        p.y += rand(-1,1)*len*.03*jag;
+        p.z += rand(-1,1)*len*.055*jag;
+      }
+      pts.push(p);
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const mat = new THREE.MeshBasicMaterial({color, transparent:true, opacity:1, blending:THREE.AdditiveBlending, depthWrite:false});
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, segments*2, radius, 5, false), mat);
+    tube.renderOrder = 12; group.add(tube);
+    const glowMat = new THREE.MeshBasicMaterial({color:0x4f9dff, transparent:true, opacity:.32, blending:THREE.AdditiveBlending, depthWrite:false});
+    const glowTube = new THREE.Mesh(new THREE.TubeGeometry(curve, segments*2, radius*3.4, 5, false), glowMat);
+    glowTube.renderOrder = 11; group.add(glowTube);
+    for(let b=0;b<branches;b++){
+      const idx = Math.floor(2 + Math.random()*(segments-5));
+      const bp = pts[idx];
+      const off = new THREE.Vector3(
+        rand(-1,1)*len*.26 + dir.x*.16,
+        rand(-.6,.9)*len*.22 + dir.y*.16,
+        rand(-1,1)*len*.2 + dir.z*.16
+      );
+      const e2 = bp.clone().add(off);
+      const p2=[];
+      for(let i=0;i<=6;i++){
+        const t=i/6, p=bp.clone().lerp(e2,t);
+        if(i>0 && i<6){ p.x+=rand(-1,1)*jag*1.1; p.y+=rand(-1,1)*jag*1.0; p.z+=rand(-1,1)*jag*1.1; }
+        p2.push(p);
+      }
+      const c2 = new THREE.CatmullRomCurve3(p2);
+      const m2 = new THREE.Mesh(new THREE.TubeGeometry(c2, 10, radius*.45, 4, false), mat.clone());
+      group.add(m2);
+    }
+    return group;
+  }
+
+  function disposeGroup(g){
+    g.traverse(o=>{
+      if(o.isMesh){ if(o.geometry) o.geometry.dispose(); if(o.material) o.material.dispose(); }
+    });
+  }
+
+  function spawnBolt(start, end, opts={}){
+    const {intensity=1, life=.36, addFlash=true, addShake=true} = opts;
+    const group = buildBolt(start, end, opts);
+    scene.add(group);
+    const mats = [];
+    group.traverse(o=>{
+      if(o.isMesh && o.material){ mats.push({m:o.material, base:o.material.opacity}); }
+    });
+    bolts.push({group, age:0, life, mats});
+    if(addFlash) flashEnergy = Math.min(2.4, flashEnergy + 1.05*intensity);
+    if(addShake) shake = Math.min(2.4, shake + .62*intensity);
+    // 落点光斑
+    const im = new THREE.Sprite(glowTexSpriteMat(0xaee4ff, .9));
+    im.position.copy(end); im.scale.setScalar(9*intensity); scene.add(im);
+    impactGlows.push({sprite:im, age:0, life:life*1.5, baseScale:9*intensity});
+  }
+
+  function updateBolts(dt, time){
+    for(let i=bolts.length-1;i>=0;i--){
+      const b = bolts[i]; b.age += dt;
+      const k = 1 - b.age/b.life;
+      if(k<=0){ disposeGroup(b.group); scene.remove(b.group); bolts.splice(i,1); continue; }
+      b.mats.forEach(({m,base})=>{ m.opacity = base * k * (0.62 + 0.38*Math.random()); });
+    }
+    for(let i=impactGlows.length-1;i>=0;i--){
+      const g = impactGlows[i]; g.age += dt;
+      const k = 1 - g.age/g.life;
+      if(k<=0){ scene.remove(g.sprite); g.sprite.material.dispose(); impactGlows.splice(i,1); continue; }
+      g.sprite.material.opacity = k*.9;
+      g.sprite.scale.setScalar(g.baseScale*(1 + (1-k)*1.6));
+    }
+  }
+
+  function clearBolts(){
+    bolts.forEach(b=>{ disposeGroup(b.group); scene.remove(b.group); }); bolts.length = 0;
+    impactGlows.forEach(g=>{ scene.remove(g.sprite); g.sprite.material.dispose(); }); impactGlows.length = 0;
+  }
+
+  // 小型背景雷（天空深处）
+  function backgroundStrike(power=1){
+    const sx = rand(-70,70), sz = rand(-110,-40);
+    spawnBolt(V3(sx, rand(60,85), sz), V3(sx+rand(-22,22), rand(8,26), sz+rand(-12,12)),
+      {intensity:.55*power, life:.32, radius:.28, branches:2, jag:1.2});
+  }
+
+  /* ---------- 天空龙（全程序化建模） ---------- */
+  const RED = 0x9c1424, DARKRED = 0x5d0a15, IVORY = 0xf2e9d6, BELLY = 0x0d1018;
+  const dragon = new THREE.Group();
+  scene.add(dragon);
+  dragon.position.set(0,17,-4);
+  dragon.scale.setScalar(1.75);
+  dragon.visible = false;
+
+  const bodyMat = new THREE.MeshStandardMaterial({map:scaleTex, color:0xffffff, roughness:.42, metalness:.32, emissive:0x2a0508, emissiveIntensity:.5});
+  const redMat = new THREE.MeshStandardMaterial({color:RED, roughness:.42, metalness:.3, emissive:0x260406, emissiveIntensity:.46});
+  const darkRedMat = new THREE.MeshStandardMaterial({color:DARKRED, roughness:.5, metalness:.34, emissive:0x160204, emissiveIntensity:.4});
+  const bellyMat = new THREE.MeshStandardMaterial({color:BELLY, roughness:.36, metalness:.55});
+  const ivoryMat = new THREE.MeshStandardMaterial({color:IVORY, roughness:.34, metalness:.14, emissive:0x2e261d, emissiveIntensity:.35});
+  const wingMat = new THREE.MeshStandardMaterial({color:0x8e111e, roughness:.55, metalness:.18, emissive:0x360609, emissiveIntensity:.62, side:THREE.DoubleSide, transparent:true, opacity:.97});
+  const eyeMat = new THREE.MeshBasicMaterial({color:0xffd54a});
+  const gemMat = new THREE.MeshBasicMaterial({color:0x8cecff});
+  const mouthMat = new THREE.MeshBasicMaterial({color:0x9feaff, transparent:true, opacity:.95, blending:THREE.AdditiveBlending, depthWrite:false, depthTest:false});
+
+  function tubeBetween(a, b, r, mat){
+    const dir = new THREE.Vector3().subVectors(b,a), len = dir.length();
+    const geo = new THREE.CylinderGeometry(r*.82, r, len, 6, 1, false);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(a).addScaledVector(dir, .5);
+    mesh.quaternion.setFromUnitVectors(V3(0,1,0), dir.normalize());
+    return mesh;
+  }
+
+  // —— 身体曲线（S 形盘绕）——
+  const bodyPts = [
+    V3( 0.0, 6.9, 4.1), V3( 0.0, 5.3, 2.4), V3(-1.8, 3.6, 1.1), V3(-5.2, 2.4, -0.4),
+    V3(-7.8,-0.4,-1.8), V3(-5.2,-4.0,-2.6), V3( 0.4,-5.2,-2.8), V3( 5.8,-3.6,-3.2),
+    V3( 8.6, 0.2,-4.4), V3( 6.2, 4.2,-5.8), V3( 0.4, 5.4,-7.0), V3(-5.0, 3.2,-6.6),
+    V3(-8.0,-0.4,-7.6), V3(-8.8,-3.2,-7.0)
+  ];
+  const bodyCurve = new THREE.CatmullRomCurve3(bodyPts, false, 'catmullrom', .5);
+  const bodyGeo = new THREE.TubeGeometry(bodyCurve, 220, .96, 14, false);
+  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat); dragon.add(bodyMesh);
+
+  // —— 黑色分节腹环 ——
+  const ringGeo = new THREE.TorusGeometry(.985, .115, 6, 22);
+  const ZAXIS = V3(0,0,1);
+  const RING_N = 30;
+  for(let i=0;i<RING_N;i++){
+    const t = .015 + i*(.9/RING_N);
+    const p = bodyCurve.getPointAt(t), tan = bodyCurve.getTangentAt(t);
+    const ring = new THREE.Mesh(ringGeo, bellyMat);
+    ring.position.copy(p);
+    ring.quaternion.setFromUnitVectors(ZAXIS, tan);
+    dragon.add(ring);
+  }
+
+  // —— 背脊骨刺 ——
+  const spikeGeo = new THREE.ConeGeometry(.3, 1.12, 5);
+  const UP = V3(0,1,0);
+  for(let i=0;i<22;i++){
+    const t = .03 + i*(.88/21);
+    const p = bodyCurve.getPointAt(t), tan = bodyCurve.getTangentAt(t);
+    let n = UP.clone().sub(tan.clone().multiplyScalar(UP.dot(tan)));
+    if(n.lengthSq() < .04) n = V3(0,0,-1).sub(tan.clone().multiplyScalar(-tan.z));
+    n.normalize();
+    n.x += .22*Math.sin(i*1.7);
+    n.normalize();
+    const sp = new THREE.Mesh(spikeGeo, darkRedMat);
+    sp.position.copy(p).addScaledVector(n, .92);
+    sp.quaternion.setFromUnitVectors(UP, n);
+    const s = .8 + (i%3)*.15;
+    sp.scale.set(s,s*(.85+((i*7)%5)*.06),s);
+    dragon.add(sp);
+  }
+  // —— 尾尖 ——
+  {
+    const p = bodyCurve.getPointAt(1), tan = bodyCurve.getTangentAt(1);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(.9, 3.2, 10), redMat);
+    tail.position.copy(p).addScaledVector(tan, 1.15);
+    tail.quaternion.setFromUnitVectors(UP, tan);
+    dragon.add(tail);
+  }
+
+  // —— 头部（上下双口）——
+  function taperedBox(w,h,d,factor=.62){
+    const geo = new THREE.BoxGeometry(w,h,d,2,1,5);
+    const pos = geo.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const z = pos.getZ(i);
+      const k = clamp((z + d/2)/d);
+      const s = 1 - (1-factor)*k;
+      pos.setX(i, pos.getX(i)*s);
+      pos.setY(i, pos.getY(i)*(1-.12*k));
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+  const toothGeo = new THREE.ConeGeometry(.085,.42,5);
+  function makeTooth(x,y,z,dirY,scale=1){
+    const m = new THREE.Mesh(toothGeo, ivoryMat);
+    m.position.set(x, y + dirY*.16*scale, z);
+    m.scale.setScalar(scale);
+    if(dirY < 0) m.rotation.x = Math.PI;
+    return m;
+  }
+  function addTeethRow(parent, y, zStart, zEnd, dirY, widthFn, count=6, size=1){
+    for(let i=0;i<count;i++){
+      const k=i/(count-1), z=lerp(zStart,zEnd,k), w=widthFn(k);
+      parent.add(makeTooth(-w,y,z,dirY,size));
+      parent.add(makeTooth( w,y,z,dirY,size));
+    }
+    const wE=widthFn(1);
+    for(let i=0;i<4;i++){
+      const x=lerp(-wE*.76,wE*.76,i/3);
+      parent.add(makeTooth(x,y,zEnd+.08,dirY,size*.92));
+    }
+  }
+
+  const head = new THREE.Group();
+  head.position.set(0, 7.55, 4.65);
+  head.scale.setScalar(1.08);
+  dragon.add(head);
+
+  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(1.28,1), redMat);
+  skull.scale.set(1.18,1.12,1.35); skull.position.set(0,.25,.1); head.add(skull);
+
+  // 上颚（可动）
+  const upperJaw = new THREE.Group(); upperJaw.position.set(0,.62,.85); head.add(upperJaw);
+  const upMesh = new THREE.Mesh(taperedBox(1.7,.55,2.9,.6), redMat); upMesh.position.set(0,0,1.45); upperJaw.add(upMesh);
+  addTeethRow(upperJaw, -.3, .55, 2.78, -1, k=>.58*(1-.38*k), 6, 1.0);
+  // 上颚鼻角
+  {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(.16,.95,6), darkRedMat);
+    horn.position.set(0,.34,2.55); horn.rotation.x = .95; upperJaw.add(horn);
+  }
+
+  // 中颚（固定，同时构成上下两张嘴）
+  const midJaw = new THREE.Group(); midJaw.position.set(0,0,.85); head.add(midJaw);
+  const midMesh = new THREE.Mesh(taperedBox(1.56,.42,2.75,.6), redMat); midMesh.position.set(0,0,1.38); midJaw.add(midMesh);
+  addTeethRow(midJaw, .22, .62, 2.62, 1, k=>.55*(1-.38*k), 6, .92);
+  addTeethRow(midJaw, -.22, .62, 2.62, -1, k=>.55*(1-.38*k), 6, .92);
+
+  // 下颚（可动）
+  const lowerJaw = new THREE.Group(); lowerJaw.position.set(0,-.62,.85); head.add(lowerJaw);
+  const lowMesh = new THREE.Mesh(taperedBox(1.46,.5,2.65,.6), redMat); lowMesh.position.set(0,-.12,1.32); lowerJaw.add(lowMesh);
+  addTeethRow(lowerJaw, .17, .5, 2.5, 1, k=>.52*(1-.38*k), 6, .95);
+
+  // 嘴内电光（两团）
+  const mouthGlow = new THREE.Group(); head.add(mouthGlow);
+  const glowGeo = new THREE.SphereGeometry(.55,16,12);
+  const g1 = new THREE.Mesh(glowGeo, mouthMat); g1.scale.set(1.15,.6,1.05); g1.position.set(0,.34,3.42); g1.renderOrder=20; mouthGlow.add(g1);
+  const g2 = new THREE.Mesh(glowGeo, mouthMat); g2.scale.set(1.08,.6,1.0); g2.position.set(0,-.32,3.32); g2.renderOrder=20; mouthGlow.add(g2);
+  mouthGlow.scale.setScalar(.001);
+  const mouthLight = new THREE.PointLight(0x9fe4ff, 0, 30, 2);
+  mouthLight.position.set(0,0,4.1); head.add(mouthLight);
+
+  // 头角与骨刺
+  function addSpike(parent, pos, dir, len, rad, mat){
+    const m = new THREE.Mesh(new THREE.ConeGeometry(rad, len, 6), mat);
+    m.position.copy(pos);
+    m.quaternion.setFromUnitVectors(UP, dir.clone().normalize());
+    parent.add(m); return m;
+  }
+  addSpike(head, V3(0,1.42,.2), V3(0,.62,-.79), 3.1, .28, redMat);
+  addSpike(head, V3(.85,1.02,.35), V3(.46,.42,-.78), 2.3, .2, darkRedMat);
+  addSpike(head, V3(-.85,1.02,.35), V3(-.46,.42,-.78), 2.3, .2, darkRedMat);
+  addSpike(head, V3(1.18,.3,.45), V3(.78,.06,-.62), 1.9, .17, darkRedMat);
+  addSpike(head, V3(-1.18,.3,.45), V3(-.78,.06,-.62), 1.9, .17, darkRedMat);
+  addSpike(head, V3(1.15,-.32,.7), V3(.72,-.18,-.68), 1.35, .13, darkRedMat);
+  addSpike(head, V3(-1.15,-.32,.7), V3(-.72,-.18,-.68), 1.35, .13, darkRedMat);
+  addSpike(head, V3(.45,1.22,1.15), V3(.22,.78,.42), .85, .13, darkRedMat);
+  addSpike(head, V3(-.45,1.22,1.15), V3(-.22,.78,.42), .85, .13, darkRedMat);
+
+  // 蓝色额宝石 + 双目
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(.32,0), gemMat);
+  gem.scale.set(.82,1.3,.6); gem.position.set(0,1.38,1.13); head.add(gem);
+  const gemGlow = new THREE.Sprite(glowTexSpriteMat(0x7fe9ff,.95)); gemGlow.position.copy(gem.position); gemGlow.scale.setScalar(1.9); head.add(gemGlow);
+  [-1,1].forEach(s=>{
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(.17,10,8), eyeMat);
+    eye.scale.set(1.35,.58,.45); eye.position.set(s*1.02,.9,1.18); eye.rotation.z = s*.42; eye.rotation.y = s*.4; head.add(eye);
+    const eg = new THREE.Sprite(glowTexSpriteMat(0xffd35a,.55)); eg.position.set(s*1.05,.9,1.32); eg.scale.setScalar(.58); head.add(eg);
+  });
+
+  // —— 翅膀 ——
+  function buildWing(){
+    const g = new THREE.Group();
+    const A=V3(0,0,0), B=V3(4.4,1.5,-.2), C=V3(10.0,4.7,-1.3);
+    const F1=V3(10.9,.7,-2.2), F2=V3(8.9,-2.4,-2.5), F3=V3(5.8,-4.5,-2.1), F4=V3(2.6,-3.6,-1.2), F5=V3(.4,-1.1,-.3);
+    const outline=[C,F1,F2,F3,F4,F5,A];
+    const arr=[];
+    const tri=(p,q,r)=>arr.push(p.x,p.y,p.z,q.x,q.y,q.z,r.x,r.y,r.z);
+    for(let i=0;i<outline.length-1;i++){
+      const p=outline[i], q=outline[i+1];
+      // 翼膜扇贝边：两指之间的中点向腕部凹入
+      const m=p.clone().add(q).multiplyScalar(.5).lerp(B,.2);
+      tri(B,p,m); tri(B,m,q);
+    }
+    tri(A,B,C); // 前缘
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(arr,3));
+    geo.computeVertexNormals();
+    const mem=new THREE.Mesh(geo, wingMat); g.add(mem);
+    // 翼骨：前缘 + 指骨
+    g.add(tubeBetween(A.clone(),B.clone(),.16,darkRedMat));
+    [[B,C,.13],[B,F1,.095],[B,F2,.095],[B,F3,.095],[B,F4,.09],[B,F5,.075]].forEach(([p,q,r])=>{
+      g.add(tubeBetween(p.clone(),q.clone(),r,darkRedMat));
+    });
+    // 翼爪
+    const claw=new THREE.Mesh(new THREE.ConeGeometry(.16,.95,6), ivoryMat);
+    claw.position.copy(B).add(V3(.25,.42,0)); claw.rotation.z=-.5; g.add(claw);
+    // 翼膜上的骨刺
+    addSpike(g, V3(5.5,2.25,-.55), V3(.35,.95,.1), 1.0, .1, darkRedMat);
+    addSpike(g, V3(7.7,3.25,-.85), V3(.3,.95,.05), .9, .09, darkRedMat);
+    return g;
+  }
+  const wingR = buildWing(); wingR.position.set(1.35, 4.55, .35); dragon.add(wingR);
+  const wingL = buildWing(); wingL.position.set(-1.35, 4.55, .35); dragon.add(wingL);
+
+  // —— 前爪 ——
+  function addArm(side){
+    const arm = new THREE.Group(); arm.position.set(side*1.9, 3.45, 1.15);
+    const a=V3(0,0,0), b=V3(side*.45,-1.55,1.15), c=V3(side*.8,-1.15,2.35);
+    arm.add(tubeBetween(a,b,.3,redMat));
+    arm.add(tubeBetween(b,c,.24,redMat));
+    for(let i=-1;i<=1;i++){
+      const claw=new THREE.Mesh(new THREE.ConeGeometry(.12,1.05,5), ivoryMat);
+      claw.position.copy(c).add(V3(i*.3,-.08,.3));
+      claw.rotation.x = Math.PI*.63 + i*.04;
+      arm.add(claw);
+    }
+    dragon.add(arm);
+  }
+  addArm(-1); addArm(1);
+
+  // —— 雷电锁链（终幕环绕）——
+  const chainMats = [];
+  const chainGroup = new THREE.Group(); dragon.add(chainGroup);
+  function buildChain(radius, zc, turns, phase, yA, yB){
+    const pts=[];
+    const N=84;
+    for(let i=0;i<=N;i++){
+      const k=i/N, a=k*Math.PI*2*turns+phase;
+      const wob=1+Math.sin(k*26+phase)*.07 + (i%2?1:-1)*.045;
+      pts.push(V3(
+        Math.cos(a)*radius*wob + (Math.random()-.5)*.55,
+        lerp(yA,yB,k) + (Math.random()-.5)*.5,
+        Math.sin(a)*radius*.72*wob + zc + (Math.random()-.5)*.55
+      ));
+    }
+    const curve=new THREE.CatmullRomCurve3(pts);
+    const mat=new THREE.MeshBasicMaterial({color:0xb4ecff, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false});
+    const m=new THREE.Mesh(new THREE.TubeGeometry(curve,160,.075,4,false), mat);
+    m.renderOrder=8; chainGroup.add(m); chainMats.push(mat);
+    const gm=new THREE.MeshBasicMaterial({color:0x4b9fff, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false});
+    const gmesh=new THREE.Mesh(new THREE.TubeGeometry(curve,160,.26,4,false), gm);
+    chainGroup.add(gmesh); chainMats.push(gm);
+  }
+  buildChain(8.8, -2.2, 2.2, 0, -5.8, 8.2);
+  buildChain(10.2, -2.2, 2.0, Math.PI, -5.2, 8.8);
+
+  // —— 龙身电流粒子 ——
+  const sparkN = 110;
+  const sparkBase = new Float32Array(sparkN*3), sparkPos = new Float32Array(sparkN*3);
+  for(let i=0;i<sparkN;i++){
+    const a=rand(0,Math.PI*2), r=rand(3.2,9.5);
+    sparkBase[i*3]=Math.cos(a)*r; sparkBase[i*3+1]=rand(-5.5,8); sparkBase[i*3+2]=Math.sin(a)*r*.7-2.4;
+    sparkPos[i*3]=sparkBase[i*3]; sparkPos[i*3+1]=sparkBase[i*3+1]; sparkPos[i*3+2]=sparkBase[i*3+2];
+  }
+  const sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos,3));
+  const sparkMat = new THREE.PointsMaterial({color:0xaeeaff, size:.3, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false});
+  const sparks = new THREE.Points(sparkGeo, sparkMat); dragon.add(sparks);
+
+  /* ---------- 音频（WebAudio 全合成） ---------- */
+  const audio = {
+    ctx:null, master:null, comp:null, noiseBuf:null, muted:false,
+    init(){
+      this.stop();
+      try{
+        const AC = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : .85;
+        if(this.ctx.createDynamicsCompressor){
+          this.comp = this.ctx.createDynamicsCompressor();
+          this.comp.threshold.value = -16; this.comp.knee.value = 18; this.comp.ratio.value = 5;
+          this.comp.attack.value = .003; this.comp.release.value = .25;
+          this.master.connect(this.comp); this.comp.connect(this.ctx.destination);
+        } else {
+          this.master.connect(this.ctx.destination);
+        }
+        const len = Math.floor(this.ctx.sampleRate * 2);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
+        this.noiseBuf = buf;
+        this.startStorm();
+      }catch(e){ console.warn('audio init failed', e); }
+    },
+    stop(){
+      if(this.ctx){ try{ this.ctx.close(); }catch(e){} }
+      this.ctx = null; this.master = null; this.comp = null; this.noiseBuf = null;
+    },
+    noise(){ const s=this.ctx.createBufferSource(); s.buffer=this.noiseBuf; s.loop=true; return s; },
+    startStorm(){
+      if(!this.ctx) return;
+      const c=this.ctx;
+      const s=c.createBufferSource(); s.buffer=this.noiseBuf; s.loop=true;
+      const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=340; lp.Q.value=.8;
+      const g=c.createGain(); g.gain.value=.17;
+      s.connect(lp); lp.connect(g); g.connect(this.master); s.start();
+
+      const s2=c.createBufferSource(); s2.buffer=this.noiseBuf; s2.loop=true;
+      const bp=c.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=720; bp.Q.value=1.1;
+      const g2=c.createGain(); g2.gain.value=.035;
+      s2.connect(bp); bp.connect(g2); g2.connect(this.master); s2.start();
+    },
+    thunder(power=1){
+      if(!this.ctx) return;
+      const c=this.ctx, now=c.currentTime;
+      const s=c.createBufferSource(); s.buffer=this.noiseBuf;
+      const lp=c.createBiquadFilter(); lp.type='lowpass';
+      lp.frequency.setValueAtTime(2400, now); lp.frequency.exponentialRampToValueAtTime(120, now+1.6);
+      const g=c.createGain(); g.gain.setValueAtTime(.0001, now);
+      g.gain.exponentialRampToValueAtTime(Math.min(.95,.82*power), now+.02);
+      g.gain.exponentialRampToValueAtTime(.0001, now+1.9);
+      s.connect(lp); lp.connect(g); g.connect(this.master); s.start(now); s.stop(now+2.0);
+
+      const o=c.createOscillator(); o.type='sine';
+      o.frequency.setValueAtTime(58, now); o.frequency.exponentialRampToValueAtTime(31, now+1.2);
+      const og=c.createGain(); og.gain.setValueAtTime(.0001, now);
+      og.gain.exponentialRampToValueAtTime(.5*power, now+.05);
+      og.gain.exponentialRampToValueAtTime(.0001, now+1.35);
+      o.connect(og); og.connect(this.master); o.start(now); o.stop(now+1.45);
+
+      const s2=c.createBufferSource(); s2.buffer=this.noiseBuf;
+      const lp2=c.createBiquadFilter(); lp2.type='lowpass'; lp2.frequency.value=170;
+      const g2=c.createGain(); const n2=now+.25;
+      g2.gain.setValueAtTime(.0001,n2); g2.gain.exponentialRampToValueAtTime(.32*power,n2+.06);
+      g2.gain.exponentialRampToValueAtTime(.0001,n2+2.1);
+      s2.connect(lp2); lp2.connect(g2); g2.connect(this.master); s2.start(n2); s2.stop(n2+2.2);
+    },
+    whoosh(dur=1.5, vol=.45){
+      if(!this.ctx) return;
+      const c=this.ctx, now=c.currentTime;
+      const s=c.createBufferSource(); s.buffer=this.noiseBuf;
+      const bp=c.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=.8;
+      bp.frequency.setValueAtTime(200, now);
+      bp.frequency.exponentialRampToValueAtTime(920, now+dur*.42);
+      bp.frequency.exponentialRampToValueAtTime(170, now+dur);
+      const g=c.createGain(); g.gain.setValueAtTime(.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now+dur*.35);
+      g.gain.exponentialRampToValueAtTime(.0001, now+dur);
+      s.connect(bp); bp.connect(g); g.connect(this.master); s.start(now); s.stop(now+dur+.05);
+    },
+    roar(dur=1.5, vol=.5){
+      if(!this.ctx) return;
+      const c=this.ctx, now=c.currentTime;
+      const g=c.createGain();
+      g.gain.setValueAtTime(.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now+.12);
+      g.gain.setValueAtTime(vol, now+dur*.55);
+      g.gain.exponentialRampToValueAtTime(.0001, now+dur);
+      const lp=c.createBiquadFilter(); lp.type='lowpass';
+      lp.frequency.setValueAtTime(820, now); lp.frequency.exponentialRampToValueAtTime(210, now+dur); lp.Q.value=1.3;
+      const shaper=c.createWaveShaper(); shaper.curve=makeCurve(42);
+      for(let i=0;i<3;i++){
+        const o=c.createOscillator(); o.type='sawtooth';
+        const f=60+i*11;
+        o.frequency.setValueAtTime(f*1.42, now); o.frequency.exponentialRampToValueAtTime(f*.78, now+dur);
+        const og=c.createGain(); og.gain.value=.3;
+        o.connect(og); og.connect(shaper); o.start(now); o.stop(now+dur+.05);
+      }
+      shaper.connect(lp); lp.connect(g); g.connect(this.master);
+      const ns=c.createBufferSource(); ns.buffer=this.noiseBuf;
+      const nbp=c.createBiquadFilter(); nbp.type='bandpass'; nbp.frequency.value=270; nbp.Q.value=.7;
+      const ng=c.createGain(); ng.gain.value=.42;
+      ns.connect(nbp); nbp.connect(ng); ng.connect(g); ns.start(now); ns.stop(now+dur+.05);
+    },
+    crackle(dur=1.8){
+      if(!this.ctx) return;
+      const c=this.ctx, now=c.currentTime, count=Math.floor(dur*17);
+      for(let i=0;i<count;i++){
+        const tt=now+Math.random()*dur;
+        const s=c.createBufferSource(); s.buffer=this.noiseBuf;
+        const hp=c.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=1600+Math.random()*2000;
+        const g=c.createGain(); const v=.1+Math.random()*.22;
+        g.gain.setValueAtTime(v,tt); g.gain.exponentialRampToValueAtTime(.0001, tt+.03+Math.random()*.06);
+        s.connect(hp); hp.connect(g); g.connect(this.master); s.start(tt); s.stop(tt+.12);
+      }
+    },
+    setMuted(m){ this.muted = m; if(this.master) this.master.gain.value = m ? 0 : .85; }
+  };
+  function makeCurve(amount){
+    const n=1024, curve=new Float32Array(n), k=amount||1;
+    for(let i=0;i<n;i++){
+      const x=i*2/n-1;
+      curve[i] = (3+k)*x*20*Math.PI/180 / (Math.PI + k*Math.abs(x));
+    }
+    return curve;
+  }
+
+  /* ---------- 语音（浏览器日语合成，可用则念出原版台词） ---------- */
+  let jaVoice = null;
+  function refreshVoices(){
+    if(!('speechSynthesis' in window)) return;
+    const vs = speechSynthesis.getVoices() || [];
+    jaVoice = vs.find(v=>/^ja/i.test(v.lang)) || vs.find(v=>/japanese/i.test(v.name)) || null;
+  }
+  if('speechSynthesis' in window){
+    refreshVoices();
+    speechSynthesis.onvoiceschanged = refreshVoices;
+  }
+  function speakJa(text, rate=.92, pitch=.5){
+    if(!('speechSynthesis' in window)) return;
+    try{
+      if(!jaVoice) refreshVoices();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ja-JP'; u.rate = rate; u.pitch = pitch; u.volume = 1;
+      if(jaVoice) u.voice = jaVoice;
+      speechSynthesis.speak(u);
+    }catch(e){}
+  }
+  function stopSpeak(){
+    if('speechSynthesis' in window){ try{ speechSynthesis.cancel(); }catch(e){} }
+  }
+
+  /* ---------- 镜头与时间线 ---------- */
+  const DURATION = 10;
+  let timeline = 0, animTime = 0, playing = false, finished = false;
+  let dragging = false;
+
+  function applyCamera(t, time){
+    let px,py,pz, tx,ty,tz, fov;
+    if(t < 1.6){
+      const k = easeOut(t/1.6);
+      px = lerp(27, 21, k); py = lerp(3.8, 5.4, k); pz = lerp(31, 34, k);
+      tx = 0; ty = 15; tz = -19; fov = 56;
+    } else if(t < 3.6){
+      const k = smooth((t-1.6)/2.0);
+      px = lerp(11, 16, k); py = lerp(9.5, 13, k); pz = lerp(42, 46, k);
+      tx = 0; ty = 24.5; tz = -4; fov = 54;
+    } else if(t < 5.6){
+      const k = smooth((t-3.6)/2.0);
+      px = 0; py = lerp(12, 16, k); pz = lerp(52, 43, k);
+      tx = 0; ty = 22.5; tz = -4; fov = 48;
+    } else if(t < 7.6){
+      const k = smooth((t-5.6)/2.0);
+      px = lerp(4.8, 2.6, k); py = lerp(32.2, 31.5, k); pz = lerp(28, 22, k);
+      tx = 0; ty = 30.7; tz = 5.8; fov = 42;
+    } else {
+      const k = smooth((t-7.6)/2.4);
+      px = 0; py = lerp(14, 19, k); pz = lerp(43, 53, k);
+      tx = 0; ty = 21.5; tz = -4; fov = 50;
+    }
+    camera.position.set(px, py, pz);
+    camera.lookAt(tx,ty,tz);
+    // 镜头震动
+    if(shake > .001){
+      const s = shake * .12;
+      camera.position.x += Math.sin(time*73.1)*s;
+      camera.position.y += Math.sin(time*91.7+1.2)*s*.8;
+      camera.position.z += Math.sin(time*57.3+2.1)*s*.5;
+      camera.rotation.z += Math.sin(time*67.5)*shake*.004;
+    }
+    if(camera.fov !== fov){ camera.fov = fov; camera.updateProjectionMatrix(); }
+  }
+
+  function applyDragon(t, time){
+    const showDragon = t >= 1.55;
+    dragon.visible = showDragon;
+    if(!showDragon) return;
+
+    let y=17, x=0, rotY=0, open=1, jaw=0, charge=0, chain=0, gold=0.24;
+    let flapSpeed=1.7, flapAmp=.11;
+
+    if(t < 1.6){
+      open = 0; y = 30; x = 5.5; rotY = .38;
+    } else if(t < 3.6){
+      const k = smooth((t-1.6)/2.0), ke = easeOut(k);
+      y = lerp(30,17,ke); x = lerp(5.5,0,ke);
+      open = easeOut(clamp((t-1.6)/1.15));
+      rotY = lerp(.38,-.18,k);
+    } else if(t < 5.6){
+      const k = smooth((t-3.6)/2.0);
+      y = 17 + Math.sin(time*1.2)*.3;
+      rotY = lerp(-.18,.08,k);
+    } else if(t < 7.6){
+      y = 17 + Math.sin(time*1.1)*.25;
+      rotY = lerp(.08,0,smooth((t-5.6)/1.0));
+      jaw = smooth((t-5.75)/.9);
+      charge = smooth((t-5.9)/1.6);
+      flapAmp = .07;
+    } else {
+      const k = smooth((t-7.6)/2.4);
+      y = 17 + 1.3*k + Math.sin(time*1.0)*.25;
+      rotY = lerp(0,.03,k);
+      jaw = 1; charge = 1;
+      chain = smooth((t-7.65)/.55);
+      gold = .24 + 2.65*smooth((t-7.7)/1.2);
+      flapAmp = .15; flapSpeed = 1.4;
+    }
+
+    dragon.position.set(x,y,-4);
+    dragon.rotation.y = rotY;
+    dragon.rotation.z = Math.sin(time*.8)*.015;
+
+    // 翅膀
+    const flap = Math.sin(time*flapSpeed)*flapAmp + Math.sin(time*.67+1.3)*.03;
+    const raise = 1.16*(1-open) + .16 + flap;
+    const ws = .2 + .8*open;
+    wingR.scale.set(ws,ws,ws); wingR.rotation.z = raise; wingR.rotation.y = .22 + .82*(1-open);
+    wingL.scale.set(-ws,ws,ws); wingL.rotation.z = -raise; wingL.rotation.y = -(.22 + .82*(1-open));
+
+    // 头部与双口
+    head.rotation.x = -.03 + Math.sin(time*1.3)*.015 + jaw*.05;
+    head.rotation.z = Math.sin(time*.9)*.02;
+    upperJaw.rotation.x = -jaw*.15;
+    lowerJaw.rotation.x = jaw*.43;
+
+    // 嘴内电光
+    const ms = .001 + charge*(1.02 + Math.sin(time*24)*.06);
+    mouthGlow.scale.setScalar(ms);
+    mouthLight.intensity = charge * 26;
+    mouthMat.opacity = .78 + .2*Math.sin(time*18);
+
+    // 宝石 / 眼睛亮度
+    gemMat.color.setHSL(.52, 1, .62 + .12*Math.sin(time*6)*charge);
+    gemGlow.scale.setScalar(1.55 + charge*.7 + Math.sin(time*9)*.12);
+
+    // 雷电锁链
+    chainGroup.rotation.y = time*.85;
+    chainMats.forEach((m,i)=>{
+      const base = i%2===0 ? .82 : .32;
+      m.opacity = chain * base * (.68 + .32*Math.sin(time*13 + i));
+    });
+    // 电流粒子
+    sparkMat.opacity = charge * .9;
+    if(charge > .02){
+      for(let i=0;i<sparkN;i++){
+        sparkPos[i*3]   = sparkBase[i*3]   + (Math.random()-.5)*.55;
+        sparkPos[i*3+1] = sparkBase[i*3+1] + (Math.random()-.5)*.55;
+        sparkPos[i*3+2] = sparkBase[i*3+2] + (Math.random()-.5)*.55;
+      }
+      sparkGeo.attributes.position.needsUpdate = true;
+    }
+    // 古碑金光
+    glyphMat.emissiveIntensity = gold + .12*Math.sin(time*2.4)*gold;
+    stripMat.emissiveIntensity = Math.max(.15, gold*.85) + .1*Math.sin(time*2.8)*gold;
+    glyphMat.emissive.setHSL(.09, 1, .56);
+    goldLight.intensity = gold * 420;
+    ringMat.opacity = .14 + (gold-.24)*.34;
+  }
+
+  function updateWorld(dt, time, t){
+    // 云层轻微漂浮（不进入镜头走廊）
+    for(let i=0;i<cloudSprites.length;i++){
+      const c=cloudSprites[i], u=c.userData;
+      c.position.x = u.bx + Math.sin(time*u.sp + u.ph)*2.4;
+      c.position.y = u.by + Math.sin(time*u.sp*.7 + u.ph*1.7)*1.8;
+    }
+    // 云色 / 天空亮度随闪光变化
+    const fe = clamp(flashEnergy*.42, 0, 1);
+    for(let i=0;i<cloudMats.length;i++){ cloudMats[i].color.copy(cloudBase).lerp(cloudFlash, fe); }
+    skyMat.uniforms.flash.value = clamp(flashEnergy*.55, 0, 1.2);
+    flashLight.intensity = flashEnergy * 9.5;
+    flashEnergy *= Math.exp(-dt*7.5);
+    shake = Math.max(0, shake - dt*2.6);
+
+    // 浮尘运动
+    dust.pts.rotation.y += dt*.012;
+    embers.pts.rotation.y -= dt*.02;
+    dust.mat.opacity = .36 + .14*Math.sin(time*.7);
+    embers.mat.opacity = .42 + .2*Math.sin(time*1.3+1);
+    // 悬浮石碑
+    floatStela.position.y = 21.5 + Math.sin(time*.9)*.4;
+    floatStela.rotation.y = -.42 + Math.sin(time*.35)*.16;
+    // 金边淡入淡出
+    goldEdgeMat.opacity = .22 + Math.max(0, glyphMat.emissiveIntensity-.24)*.22;
+  }
+
+  /* ---------- 时间线事件 ---------- */
+  const events = [
+    {t:0.05, done:false, fn:()=>{ audio.ctx && audio.ctx.resume && audio.ctx.resume(); }},
+    {t:0.35, done:false, fn:()=>{
+      // 天雷劈中神殿上方
+      spawnBolt(V3(7, 78, -30), V3(4, 26.5, -23), {intensity:1.25, life:.5, radius:.42, branches:3, jag:1.4});
+      spawnBolt(V3(4, 26.5, -23), V3(1, 3, -19), {intensity:.8, life:.36, radius:.2, branches:1, jag:1.2});
+      audio.thunder(1.0);
+    }},
+    {t:1.0, done:false, fn:()=>{ speakJa('天空に雷鳴轟く混沌の時', .92, .5); }},
+    {t:1.62, done:false, fn:()=>{ audio.whoosh(1.7,.5); }},
+    {t:2.15, done:false, fn:()=>{ backgroundStrike(.9); audio.thunder(.4); }},
+    {t:3.6, done:false, fn:()=>{ audio.roar(1.1,.22); backgroundStrike(.6); }},
+    {t:4.3, done:false, fn:()=>{ speakJa('神の召喚！いでよ、オシリスの天空竜！', 1.0, .55); }},
+    {t:5.6, done:false, fn:()=>{ audio.crackle(1.9); }},
+    {t:6.55, done:false, fn:()=>{ audio.roar(1.7,.55); shake=Math.min(2,shake+.45); }},
+    {t:7.62, done:false, fn:()=>{
+      dragon.updateMatrixWorld(true);
+      const from = head.localToWorld(V3(0,.1,3.6));
+      const to1 = from.clone().add(V3(15,20,30));
+      const to2 = from.clone().add(V3(-11,24,28));
+      spawnBolt(from, to1, {intensity:1.4, life:1.0, radius:.5, branches:4, jag:1.6});
+      spawnBolt(from, to2, {intensity:.9, life:.75, radius:.3, branches:2, jag:1.4});
+      audio.thunder(1.15); audio.whoosh(.9,.45); audio.crackle(1.3);
+    }},
+    {t:8.45, done:false, fn:()=>{ backgroundStrike(1.1); audio.thunder(.6); }},
+    {t:9.0, done:false, fn:()=>{ backgroundStrike(.85); audio.thunder(.45); }},
+    {t:9.99, done:false, fn:()=>{ finishShow(); }}
+  ];
+  function fireEvents(){
+    if(!playing) return;
+    for(const ev of events){
+      if(!ev.done && timeline >= ev.t){
+        ev.done = true;
+        try{ ev.fn(); }catch(err){ console.warn(err); }
+      }
+    }
+  }
+
+  /* ---------- UI 状态 ---------- */
+  const startScreen = $('startScreen'), startBtn = $('startBtn');
+  const subJp = $('subJp'), subCn = $('subCn'), subsEl = $('subs');
+  const progressBar = $('progressBar'), clockEl = $('clock');
+  const replayBtn = $('replayBtn'), muteBtn = $('muteBtn');
+  let subState = -1;
+
+  function updateHUD(t){
+    progressBar.style.width = (clamp(t/DURATION)*100).toFixed(2) + '%';
+    clockEl.textContent = t.toFixed(1).padStart(4,'0') + ' / 10.0';
+    let s = -1;
+    if(t >= .9 && t < 3.85) s = 0;
+    else if(t >= 4.2 && t < 7.75) s = 1;
+    if(s !== subState){
+      subState = s;
+      if(s === -1){
+        subsEl.classList.remove('show');
+      } else if(s === 0){
+        subJp.textContent = '天空に雷鳴轟く混沌の時——';
+        subCn.textContent = '当雷鸣响彻天际的混沌之时——';
+        subsEl.classList.add('show');
+      } else {
+        subJp.textContent = '神の召喚！いでよ、オシリスの天空竜！！';
+        subCn.textContent = '神的召唤！现身吧，欧西里斯的天空龙！！';
+        subsEl.classList.add('show');
+      }
+    }
+  }
+
+  function resetVisuals(){
+    clearBolts();
+    flashEnergy = 0; shake = 0;
+    subState = -1; subsEl.classList.remove('show');
+    progressBar.style.width = '0%';
+    replayBtn.classList.remove('show');
+  }
+
+  function startShow(){
+    if(startBtn.disabled) return;
+    try{ audio.init(); }catch(e){}
+    try{ if(audio.ctx && audio.ctx.state==='suspended') audio.ctx.resume(); }catch(e){}
+    stopSpeak();
+    resetVisuals();
+    timeline = 0; playing = true; finished = false;
+    startScreen.classList.add('hide');
+    events.forEach(e=>e.done=false);
+    // 立即触发 t=0 附近的音频初始化
+    fireEvents();
+  }
+
+  function finishShow(){
+    if(finished) return;
+    finished = true; playing = false; timeline = DURATION;
+    replayBtn.classList.add('show');
+    subsEl.classList.remove('show');
+    subState = -1;
+  }
+
+  startBtn.addEventListener('click', startShow);
+  replayBtn.addEventListener('click', startShow);
+  muteBtn.addEventListener('click', ()=>{
+    const m = !audio.muted;
+    audio.setMuted(m);
+    muteBtn.textContent = m ? '✕' : '♪';
+    muteBtn.style.opacity = m ? '.55' : '1';
+  });
+
+  /* ---------- 主动画循环 ---------- */
+  let last = performance.now()/1000;
+  let ambientTimer = 1.4;
+  let started = false;
+
+  function frameLoop(nowMs){
+    requestAnimationFrame(frameLoop);
+    const now = nowMs/1000;
+    let dt = Math.min(.05, Math.max(0, now-last));
+    last = now;
+    animTime += dt;
+    if(playing){
+      timeline += dt;
+      if(timeline >= DURATION){ timeline = DURATION; fireEvents(); finishShow(); }
+      else fireEvents();
+    }
+    // 开始界面待机时的氛围远雷
+    if(startScreen.style.display !== 'none' && !startScreen.classList.contains('hide')){
+      ambientTimer += dt;
+      if(ambientTimer > 4.2){
+        ambientTimer = -rand(0, 2.6);
+        backgroundStrike(.62);
+      }
+    }
+    // 世界
+    updateWorld(dt, animTime, timeline);
+    updateBolts(dt, animTime);
+    // 镜头 / 龙
+    applyCamera(timeline, animTime);
+    applyDragon(timeline, animTime);
+    updateHUD(timeline);
+    renderer.render(scene, camera);
+  }
+
+  // 调试接口（便于截图测试/指定时间）
+  window.__slifer = {
+    seek(t){
+      startScreen.style.display = 'none';
+      playing = false; finished = false;
+      timeline = clamp(t, 0, DURATION);
+      resetVisuals();
+      applyCamera(timeline, animTime);
+      applyDragon(timeline, animTime);
+      updateWorld(.016, animTime, timeline);
+      updateHUD(timeline);
+      renderer.render(scene, camera);
+    },
+    playFrom(t){
+      startScreen.style.display = 'none';
+      resetVisuals();
+      timeline = clamp(t, 0, DURATION - .05);
+      animTime += 3.1;
+      playing = true; finished = false;
+      events.forEach(e=>{ e.done = e.t < timeline; });
+    },
+    start: startShow,
+    get time(){ return timeline; }
+  };
+
+  // 初次渲染
+  applyCamera(0, 0);
+  applyDragon(0, 0);
+  updateWorld(.016, 0, 0);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frameLoop);
+
+  // 启用开始按钮
+  startBtn.disabled = false;
+  startBtn.textContent = '开启召唤';
+  refreshVoices();
+  started = true;
+}
+
+boot().catch(err=>{
+  console.error(err);
+  const box = document.getElementById('errBox');
+  if(box){
+    box.style.display = 'block';
+    box.innerHTML = '场景初始化失败：' + String(err && err.message ? err.message : err) + '<br>请检查网络后刷新页面重试。';
+  }
+  const btn = document.getElementById('startBtn');
+  if(btn) btn.textContent = '加载失败';
+});
+</script>
+</body>
+</html>

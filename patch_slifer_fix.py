@@ -29,7 +29,7 @@ def build_cave():
     c += b'\xE9' + struct.pack('<i', RESUME_VA - (base + len(c) + 5))        # jmp 0x56DE83
     sl = len(c)
     struct.pack_into('<i', c, je + 2, (base + sl) - (base + je + 6))
-    c += bytes.fromhex("8a86685da500")                                  # mov al,[esi+0xA55D68] 手卡数
+    c += bytes.fromhex("8a86685da500")                                  # mov al,[esi+0xA55D68] 自己手卡数（0xA55D68 为手牌张数）
     c += bytes.fromhex("25ff000000")                                    # and eax,0xff
     c += bytes.fromhex("69c0e8030000")                                  # imul eax,eax,1000
     c += bytes.fromhex("8bd8895c2418")                                  # mov ebx,eax ; mov [esp+0x18],ebx
@@ -39,12 +39,6 @@ def build_cave():
 def patch_exe(path):
     data = bytearray(open(path, 'rb').read())
     if len(data) < 0x1DA000: return
-    if data[HOOK_OFF] == 0xE9 and bytes(data[OLD_PATCH_OFF:OLD_PATCH_END]) == ORIG_OLD \
-            and len(data) == os.path.getsize(path + ".bak") and bytes(data[HOOK_OFF + 10:HOOK_OFF + 11]) == b'\x00':
-        print(f"  {os.path.basename(path)}: 已是修正版，跳过"); return
-    # 文件长度异常（上一版脚本少写 1 字节导致整体错位）时先从备份还原
-    if os.path.exists(path + ".bak") and len(data) != os.path.getsize(path + ".bak"):
-        data = bytearray(open(path + ".bak", 'rb').read()); print(f"  {os.path.basename(path)}: 已从备份还原")
     if data[OLD_PATCH_OFF] == 0xE9:
         data[OLD_PATCH_OFF:OLD_PATCH_END] = ORIG_OLD                    # 还原旧补丁点
     elif bytes(data[OLD_PATCH_OFF:OLD_PATCH_END]) != ORIG_OLD:
@@ -59,7 +53,14 @@ def patch_exe(path):
     try:
         open(path, 'wb').write(data)
     except PermissionError:
-        print(f"  {os.path.basename(path)}: 被占用（游戏运行中），稍后再运行"); return
+        bak = path + ".running"
+        if os.path.exists(bak):
+            try: os.remove(bak)
+            except PermissionError: bak = path + ".running2"
+        os.rename(path, bak)
+        open(path, 'wb').write(data)
+        print(f"  {os.path.basename(path)}: 游戏运行中，已写入新 exe（当前进程下次启动生效）")
+        return
     print(f"  {os.path.basename(path)}: 已打修正补丁")
 
 import shutil

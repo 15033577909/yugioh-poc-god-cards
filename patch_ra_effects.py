@@ -3,8 +3,9 @@
 - 增加翼神龙(卡号 0x778/1912，槽位1110)的3祭品 UI/AI 支持
 - 魔陷取对象免疫：0x5EA300 改跳转到扩展 BLOCK2，原天空龙/巨神兵判定基础上加入 1912
 - 召唤数值：玩家选第3只祭品时捕获3只祭品原本攻/守合计；战斗伤害计算钩子(0x56F27F)对翼神龙套用
-- 神之火焰：自己主要阶段真实左键点击场上翼神龙 -> 进入选对象状态(原生发动动画+光圈)
-  再点击对方场上表侧怪兽 -> 支付1000LP 并行 0x79 破坏送墓
+- 神之火焰：自己主要阶段真实左键点击场上翼神龙 -> 与巨神兵相同的单击等待 + 原生选择框
+  是：LP>=1000 且对方有表侧怪兽时进入选对象(原生发动动画+光圈)，再点对方怪兽 -> 支付1000LP 并行 0x79 破坏送墓
+  否：走原生 0x807F 变更表示形式
 - 所有新代码放入 .obk 段空闲区 0xA5E400~0xA5FFFF，不覆盖巨神兵/天空龙已有代码
 """
 import os, struct, shutil
@@ -16,6 +17,7 @@ GAMES = ["Joey the Passion", "Yugi the Destiny"]
 EXT_SEC_RVA = 0x65E000
 EXT_SEC_VA = 0xA5E000
 EXT_SEC_SIZE = 0x1000
+OBK_ALLOC_SIZE = 0x2000  # .obk 扩到 8KB：第二页 0xA5F000..0xA60000 放新代码/提示文本
 
 # 已有函数/变量
 SHOW_KOOKA_VA = 0xA5E200
@@ -88,11 +90,13 @@ RA_NORMAL = VARS_VA + 0x1C
 REVIVED_MASK = VARS_VA + 0x20
 RA_MOUSE_PREV = VARS_VA + 0x24
 TRAP_GUARD = VARS_VA + 0x28
+PROMPT_CARD = VARS_VA + 0x2C  # 0=巨神兵 1=翼神龙（共用 OB_PEND 待判定/原生选择框状态）
 # 巨神兵单击/双击判定状态（放在 OB_ANYHELP 与 BLOCK2 之间 12 字节空隙）
 OB_PEND_FRAME = EXT_SEC_VA + 0x3F4   # 0=没有待判定的单击；>0=剩余帧数
 OB_PEND_ZONE = EXT_SEC_VA + 0x3F8
 OB_IDLE_CNT = EXT_SEC_VA + 0x3FC
 OB_DOUBLE_FRAMES = 18
+RA_AUTO_FRAMES = 24
 OB_IDLE_LIMIT = 600
 POLL_VA = 0x5EAF20
 # 巨神兵选择祭品期间，点击本回合翻转/不能变表示形式的怪兽时，游戏会使用 help04 之外的提示编号；
@@ -103,10 +107,10 @@ OB_ANYHELP_VA = EXT_SEC_VA + 0x3D0
 OB_HELP_CONT_VA = EXT_SEC_VA + 0x00F
 OB_HELP_ORIG_VA = EXT_SEC_VA + 0x112
 # 0x5D9F00..0x5D9F27 是旧巨神兵/天空龙钩子使用的战斗记录数组，绝不能覆盖；
-# 点击入口拆成：0x5D9ED0 前置过滤(≤0x30B) -> 0x5D9F28 跳板(5B) -> .obk 0xFB4 主体(≤76B)
+# 清掉旧版翼神龙点击入口残留；0x5D9F00..0x5D9F27 是旧钩子使用的战斗记录数组，不能写代码
 RA_CLICK_A_VA = 0x5D9ED0
-RA_CLICK_TRAMP_VA = 0x5D9F28
-RA_CLICK_VA = EXT_SEC_VA + 0xFB4
+CLR_PEND_VA = 0x5D9F28          # 24B 空隙：清 OB_PEND 状态与 PROMPT_CARD
+HAS_RA_TARGET_VA = 0x5D9ED0     # 48B 空隙：检查对方场上是否有表侧怪兽
 POLL_HOOK_VA = 0x4940D0
 POLL_HOOK_OFF = POLL_HOOK_VA - 0x400000
 CAPTURE_VA = EXT_SEC_VA + 0x530
@@ -114,34 +118,84 @@ START_RA_VA = EXT_SEC_VA + 0x610
 KEEP_RA_VA = EXT_SEC_VA + 0x670
 FIRE_RA_VA = EXT_SEC_VA + 0x690
 SPECIAL_HELPER_VA = EXT_SEC_VA + 0x728
-R2_VA = EXT_SEC_VA + 0x7C8
+# R2 数值钩子搬到第二页尾部的空闲区，给对手翼神龙也留出分支空间（旧 0x7C8 位置已满）
+R2_VA = EXT_SEC_VA + 0x1B80
+RA_CAP2_VA = EXT_SEC_VA + 0x7C0   # 0xA5E7C0..0xA5E978 空闲区，避开 0xA5FA80 的 overlay 字符串
+# 对手(owner=0)通常召唤翼神龙的祭品合计，以及双方通用的祭品释放捕获状态
+RA2_ATAK = EXT_SEC_VA + 0x1F10
+RA2_ADEV = RA2_ATAK + 4
+RA2_ACTIVE = RA2_ATAK + 8
+RA2_NORMAL = RA2_ATAK + 12
+RA_PEND_OWNER = RA2_ATAK + 16
+RA_PEND_COUNT = RA2_ATAK + 20
+RA_PEND_ATAK = RA2_ATAK + 24
+RA_PEND_ADEV = RA2_ATAK + 28
 AI_BRANCH_VA = EXT_SEC_VA + 0x978
 HELP_NEW_VA = EXT_SEC_VA + 0xAA0
 END_HELPER_VA = EXT_SEC_VA + 0xC60
 # 主点击分发改放到旧巨神兵 main_code 的代码洞 0x5EAD90（旧 main 不再使用）；
-# .obk 原 MAIN_DISP 槽位 0xA5EDA0 腾出来放每帧巨神兵单击/超时处理。
-MAIN_DISP_VA = 0x5EAD90
-OB_TICK_VA = EXT_SEC_VA + 0xDA0
-RA_DISPATCH_VA = EXT_SEC_VA + 0xE20
-PLACE_RA_VA = EXT_SEC_VA + 0xE80
+# .obk 原 MAIN_DISP 槽位 0xA5EDA0 腾出来放每帧巨神兵/翼神龙单击/超时处理。
+MAIN_DISP_VA = EXT_SEC_VA + 0x1500
+OB_TICK_VA = EXT_SEC_VA + 0x1200
+# OB_TICK 之后（原 RA_DISPATCH/间隙 0xA5EE20..0xA5EE7F）放原生框选择结果处理：
+PROMPT_YES_VA = EXT_SEC_VA + 0x1300   # 是：巨神兵选祭品 / 翼神龙检查 LP 与目标后进入神之火焰 / 复活提升攻防
+PROMPT_NO_VA = EXT_SEC_VA + 0xE6A     # 否：原生 0x807F 变更表示形式
+PLACE_RA_VA = EXT_SEC_VA + 0xD9D
 # 放到 .text 0x5D9FC4..0x5DA000 的 60B 尾部空洞（LOG_WRITTEN 0x5D9FC0..0x5D9FC4 之后），
 # 不再碰 .obk 0xA5E300 的 IS_LBUT_DOWN 函数，也不覆盖天空龙 AI_BRANCH。
 OB_HELP_PENDING_VA = 0x5D9FC4
-ENQ_WRAP_VA = EXT_SEC_VA + 0xF28
-# 巨神兵点击后弹出的原生选择框（与左轮手枪龙/时间魔术师相同的游戏内对话框）
+OB_HELP_PENDING0_VA = EXT_SEC_VA + 0x4E9  # 旧巨神兵 help04 入口：先置 PROMPT_CARD=0 再进 OB_HELP_PENDING
+ENQ_WRAP_VA = EXT_SEC_VA + 0x1F30
+# 巨神兵/翼神龙点击后弹出的原生选择框（与左轮手枪龙/时间魔术师相同的游戏内对话框）
 # 放在 .text 0x5D9F40..0x5D9FB1（原日志路径搬走后的空位，避开旧陷阱桩与 LOG_WRITTEN 0x5D9FC0）
 OB_CHOICE_VA = 0x5D9F40
-# 原生选择框显示中的每帧处理函数，紧跟在 OB_CHOICE_VA 之后，共用 0x5D9F40..0x5D9FC0 的 128B 空洞
-OB_PROMPT_TICK_VA = 0x5D9F60
-# 原生对话框文字放在攻击无效旧桩(0x5D9C21..0x5D9C54)后的空洞，避开 AI 免疫目标筛选旧桩
+# 原生选择框显示中的每帧处理函数（搬到 .obk 第二页，避开 .text 96B 空洞上限）
+OB_PROMPT_TICK_VA = EXT_SEC_VA + 0x1380
+# 原生对话框文字放在攻击无效旧桩(0x5D9C54..0x5D9C54)后的空洞，避开 AI 免疫目标筛选旧桩
 OB_PROMPT_TEXT_VA = 0x5D9C54
 OB_PROMPT_TEXT = (
     "@3发动@0@2欧贝利斯克的巨神兵@0的效果吗？\n\n"
     "　　@3是@0：发动效果\n"
     "　　@2否@0：变更表示形式"
 )
+# 翼神龙原生选择框文字放在原 RA_CLICK 槽位 0xA5EFB4..0xA5F000（76B，避开 ENQ_WRAP 与 PLACE_RA）
+RA_PROMPT_TEXT_VA = EXT_SEC_VA + 0xFB4
+RA_PROMPT_TEXT = (
+    "@3发动@0@2翼神龙@0的效果？\n"
+    "@3是@0：神之火焰（支付1000LP）\n"
+    "@2否@0：变更状态"
+)
+# 翼神龙被任何效果特殊召唤后：攻/守初始为 0，先让玩家选「把生命值支付到100提升攻防 / 其他效果」
+RA_REVIVED = EXT_SEC_VA + 0x10C0
+RA_REVIVE_TEXT_VA = EXT_SEC_VA + 0x1100
+RA_REVIVE_PROMPT_TEXT = (
+    "@2翼神龙@0特殊召唤成功\n"
+    "是否把生命值支付到100？\n"
+    "@3是@0：支付并提升攻防\n"
+    "@2否@0：其他效果"
+)
+RA_BOOST_VA = EXT_SEC_VA + 0x1050
+# 9星 CPU 卡组池新增第7套 9003（由 tiankonglong.ydc 转成 CPU_9003.ydc）
+CPU_9003_STR_VA = EXT_SEC_VA + 0x10D0
+CPU_9003_STR = b"9003\x00\x00\x00\x00"
 TRAP_FILTER_VA = EXT_SEC_VA + 0x11E
 HUD_SYNC_VA = EXT_SEC_VA + 0x2BE
+# 扣血动画 helper 搬到 .obk 第二页，绝不覆盖 0xA5E380 的 user32.dll/GetAsyncKeyState 字符串
+LP_ANIM_VA = EXT_SEC_VA + 0x1000
+# CPU 自动使用巨神兵「神权粉碎」：主循环轮询，条件满足时以 CPU 身份入队解放2只怪兽并破坏玩家全场
+OB_AI_VARS_VA = EXT_SEC_VA + 0x16F0   # 4 dword: ARM, OBZONE, C1, C2
+OB_AI_ARM = OB_AI_VARS_VA + 0x00
+OB_AI_ZONE = OB_AI_VARS_VA + 0x04
+OB_AI_C1 = OB_AI_VARS_VA + 0x08
+OB_AI_C2 = OB_AI_VARS_VA + 0x0C
+OB_AI_TICK_VA = EXT_SEC_VA + 0x1700   # 0xA5F700..0xA60000 空闲区
+# 天空龙召唤过场：每次启动游戏自动拉起外置 2 秒动画播放器（slifer_summon_overlay.exe）
+OVERLAY_FLAG = EXT_SEC_VA + 0x16EC
+OVERLAY_LAUNCH_VA = EXT_SEC_VA + 0x1900
+OVERLAY_STR_EXE = EXT_SEC_VA + 0x1A80
+OVERLAY_STR_KERNEL = EXT_SEC_VA + 0x1AA0
+OVERLAY_STR_WINEXEC = EXT_SEC_VA + 0x1AB0
+OVERLAY_PATH_BUF = EXT_SEC_VA + 0x1E00
 
 def asm(code, va):
     ks = Ks(KS_ARCH_X86, KS_MODE_32)
@@ -235,6 +289,8 @@ def capture_code():
         mov dword ptr [{hex(RA_ACTIVE)}], 1
         mov dword ptr [{hex(RA_OWNER)}], 1
         mov dword ptr [{hex(RA_NORMAL)}], 1
+        xor eax, eax
+        mov dword ptr [{hex(RA_REVIVED)}], eax
         popad
         popfd
         ret
@@ -264,6 +320,95 @@ def capture_code():
         ret
     """
 
+def ra_tribute_capture_code():
+    """在动作入队时捕获通常召唤翼神龙的 3 只祭品原本攻/守合计，玩家和电脑都走这里。
+    入参：ecx=动作完整字(v1)，edx=参数1，esi=参数2，edi=参数3。
+    通常 3 祭品召唤记录为 action=0xE6, arg1低12位=0x778, arg3=2；
+    随后入队的 3 个 action=0x57 携带祭品所在 zone，此时场上怪兽尚未移除。"""
+    return f"""
+        pushfd
+        pushad
+        mov eax, ecx
+        and eax, 0x7fff
+        cmp eax, 0xe6
+        jne RTC_RELEASE
+        mov ebx, edx
+        and ebx, 0xfff
+        cmp ebx, {hex(RA_ID)}
+        jne RTC_DONE
+        cmp edi, 2
+        jne RTC_DONE
+        mov eax, ecx
+        shr eax, 15
+        and eax, 1
+        mov dword ptr [{hex(RA_PEND_OWNER)}], eax
+        mov dword ptr [{hex(RA_PEND_COUNT)}], 0
+        mov dword ptr [{hex(RA_PEND_ATAK)}], 0
+        mov dword ptr [{hex(RA_PEND_ADEV)}], 0
+        jmp RTC_DONE
+    RTC_RELEASE:
+        cmp eax, 0x57
+        jne RTC_DONE
+        mov ebx, dword ptr [{hex(RA_PEND_OWNER)}]
+        cmp ebx, 1
+        ja RTC_DONE
+        mov eax, ecx
+        shr eax, 15
+        and eax, 1
+        cmp eax, ebx
+        jne RTC_DONE
+        imul eax, ebx, {hex(FIELD_OWNER_STRIDE)}
+        mov edi, edx
+        and edi, 7
+        imul edi, edi, {hex(FIELD_ZONE_STRIDE)}
+        lea edi, [eax + edi + {hex(FIELD_BASE)}]
+        movzx esi, word ptr [edi]
+        and esi, 0xfff
+        test esi, esi
+        jz RTC_DONE
+        cmp esi, 0xfff
+        je RTC_DONE
+        push esi
+        call 0x4027b0
+        add esp, 4
+        and eax, 0xffff
+        add dword ptr [{hex(RA_PEND_ATAK)}], eax
+        push esi
+        call 0x402800
+        add esp, 4
+        and eax, 0xffff
+        add dword ptr [{hex(RA_PEND_ADEV)}], eax
+        inc dword ptr [{hex(RA_PEND_COUNT)}]
+        cmp dword ptr [{hex(RA_PEND_COUNT)}], 3
+        jb RTC_DONE
+        mov eax, dword ptr [{hex(RA_PEND_OWNER)}]
+        cmp eax, 1
+        jne RTC_COMMIT_OPP
+        mov eax, dword ptr [{hex(RA_PEND_ATAK)}]
+        mov dword ptr [{hex(RA_ATAK)}], eax
+        mov eax, dword ptr [{hex(RA_PEND_ADEV)}]
+        mov dword ptr [{hex(RA_ADEV)}], eax
+        mov dword ptr [{hex(RA_ACTIVE)}], 1
+        mov dword ptr [{hex(RA_OWNER)}], 1
+        mov dword ptr [{hex(RA_NORMAL)}], 1
+        mov dword ptr [{hex(RA_REVIVED)}], 0
+        jmp RTC_CLEAR_PEND
+    RTC_COMMIT_OPP:
+        mov eax, dword ptr [{hex(RA_PEND_ATAK)}]
+        mov dword ptr [{hex(RA2_ATAK)}], eax
+        mov eax, dword ptr [{hex(RA_PEND_ADEV)}]
+        mov dword ptr [{hex(RA2_ADEV)}], eax
+        mov dword ptr [{hex(RA2_ACTIVE)}], 1
+        mov dword ptr [{hex(RA2_NORMAL)}], 1
+    RTC_CLEAR_PEND:
+        mov dword ptr [{hex(RA_PEND_OWNER)}], -1
+        mov dword ptr [{hex(RA_PEND_COUNT)}], 0
+    RTC_DONE:
+        popad
+        popfd
+        ret
+    """
+
 def r2_code():
     return f"""
         pushad
@@ -278,15 +423,22 @@ def r2_code():
         and eax, 0xffff
         cmp eax, {hex(RA_ID)}
         jne R2_SLIFER
-        cmp dword ptr [{hex(RA_ACTIVE)}], 0
-        je R2_DONE
         mov edx, dword ptr [esp+0x64]
         and edx, 1
-        cmp edx, dword ptr [{hex(RA_OWNER)}]
-        jne R2_DONE
+        jz R2_RA_OPP
+        cmp dword ptr [{hex(RA_ACTIVE)}], 0
+        je R2_DONE
         mov eax, dword ptr [{hex(RA_ATAK)}]
         mov dword ptr [ebp+4], eax
         mov eax, dword ptr [{hex(RA_ADEV)}]
+        mov dword ptr [ebp+8], eax
+        jmp R2_DONE
+    R2_RA_OPP:
+        cmp dword ptr [{hex(RA2_ACTIVE)}], 0
+        je R2_DONE
+        mov eax, dword ptr [{hex(RA2_ATAK)}]
+        mov dword ptr [ebp+4], eax
+        mov eax, dword ptr [{hex(RA2_ADEV)}]
         mov dword ptr [ebp+8], eax
         jmp R2_DONE
     R2_SLIFER:
@@ -457,9 +609,9 @@ def fire_ra_code():
         and ebx, 7
         movzx eax, word ptr [{hex(LP_P1)}]
         cmp eax, 1000
-        jb FIRE_REJECT
+        jbe FIRE_REJECT
         sub word ptr [{hex(LP_P1)}], 1000
-        call {hex(HUD_SYNC_VA)}
+        call {hex(LP_ANIM_VA)}
         imul eax, ebx, {hex(FIELD_ZONE_STRIDE)}
         lea ebp, [eax + {hex(FIELD_BASE)}]
         movzx edx, word ptr [ebp+2]
@@ -489,9 +641,6 @@ def fire_ra_code():
         call {hex(LOG_VA)}
         add esp, 20
         call {hex(CLEAR_RA_VA)}
-        push 1
-        call {hex(SOUND_VA)}
-        add esp, 4
         popad
         popfd
         ret
@@ -618,19 +767,17 @@ def help_new_code():
         and eax, 0xffff
         cmp eax, {hex(RA_ID)}
         jne NH_ORIG_STUB
-        cmp dword ptr [{hex(RA_MODE)}], 0
-        je NH_RA_START
-        mov eax, dword ptr [{hex(PHASE_WORD)}]
-        cmp eax, dword ptr [{hex(RA_MARK)}]
-        je NH_RA_DOKEEP
-        call {hex(CLEAR_RA_VA)}
-    NH_RA_START:
+        cmp dword ptr [{hex(RA_REVIVED)}], 0
+        je NH_RA_NORMAL
+        cmp dword ptr [{hex(OB_PEND_FRAME)}], 0
+        jne NH_SUPPRESS
+        mov dword ptr [{hex(PROMPT_CARD)}], 2
+        jmp NH_RA_PEND
+    NH_RA_NORMAL:
+        mov dword ptr [{hex(PROMPT_CARD)}], 1
+    NH_RA_PEND:
         mov eax, ebp
-        call {hex(START_RA_VA)}
-        jmp NH_SUPPRESS
-    NH_RA_DOKEEP:
-        mov eax, ebp
-        call {hex(KEEP_RA_VA)}
+        call {hex(OB_HELP_PENDING_VA)}
         jmp NH_SUPPRESS
     NH_SUPPRESS:
         popad
@@ -646,7 +793,8 @@ def help_new_code():
 
 def main_disp_code():
     """点击入口分发（复用旧巨神兵 main_code 代码洞 0x5EAD90）：
-    - 翼神龙：单击进入神之火焰选对象。
+    - 翼神龙：与巨神兵一致，单击进入短暂待判定窗口，期满没有第二击才弹原生「是/否」选择框
+      （是=神之火焰选对象，否=变更表示形式）；窗口内再次点击同一格取消待发动并放行原生 0x7F。
     - 巨神兵：单击进入短暂待判定窗口，期满没有第二击才发动效果（单=效果）；
       窗口内再次点击同一格则取消待发动并放行原生 0x7F（双=转换表示形式）。
     - 选祭品状态内点击其他怪兽仍按旧逻辑选择/取消。
@@ -680,7 +828,11 @@ def main_disp_code():
         cmp ebx, 0xfff
         je MD_NOT_MINE
         test byte ptr [ecx+6], 2
-        jz MD_NOT_MINE
+        jnz MD_FACEUP
+        cmp byte ptr [{hex(OB_MODE_T)}], 0
+        je MD_NOT_MINE
+        jmp MD_OTHER_MONSTER
+    MD_FACEUP:
         push ebx
         call {hex(SLOT2ID_VA)}
         add esp, 4
@@ -690,13 +842,14 @@ def main_disp_code():
         je MD_OBELISK
 
     MD_OTHER_MONSTER:
-        call CLR_PEND
+        call {hex(CLR_PEND_VA)}
         cmp byte ptr [{hex(OB_MODE_T)}], 0
         je MD_PASS
         mov eax, dword ptr [{hex(PHASE_WORD)}]
         cmp eax, dword ptr [{hex(OB_SELMARK_T)}]
         jne MD_OTHER_CLEAR
-        mov dword ptr [{hex(OB_IDLE_CNT)}], 0
+        xor eax, eax
+        mov dword ptr [{hex(OB_IDLE_CNT)}], eax
         mov edx, ebp
         call {hex(OB_SEL_VA)}
         jmp MD_SKIP
@@ -705,22 +858,38 @@ def main_disp_code():
         jmp MD_PASS
 
     MD_RA:
-        call {hex(RA_DISPATCH_VA)}
+        cmp dword ptr [{hex(RA_MODE)}], 0
+        jne MD_SKIP
+        cmp dword ptr [{hex(RA_REVIVED)}], 0
+        je MD_RA_NORMAL
+        cmp dword ptr [{hex(OB_PEND_FRAME)}], 0
+        jne MD_SKIP
+        mov dword ptr [{hex(PROMPT_CARD)}], 2
+        mov dword ptr [{hex(OB_PEND_ZONE)}], ebp
+        mov dword ptr [{hex(OB_PEND_FRAME)}], 1
         jmp MD_SKIP
+    MD_RA_NORMAL:
+        mov eax, 1
+        jmp MD_GOD_PENDING
 
     MD_OBELISK:
         cmp byte ptr [{hex(OB_MODE_T)}], 0
         jne MD_OB_MODE
+        xor eax, eax
+    MD_GOD_PENDING:
+        mov dword ptr [{hex(PROMPT_CARD)}], eax
         mov eax, dword ptr [{hex(OB_PEND_FRAME)}]
         test eax, eax
         jz MD_OB_FIRST
         cmp ebp, dword ptr [{hex(OB_PEND_ZONE)}]
         jne MD_OB_FIRST
-        call CLR_PEND
+        call {hex(CLR_PEND_VA)}
         jmp MD_PASS
     MD_OB_FIRST:
         mov dword ptr [{hex(OB_PEND_ZONE)}], ebp
-        mov dword ptr [{hex(OB_PEND_FRAME)}], {OB_DOUBLE_FRAMES}
+        push {OB_DOUBLE_FRAMES}
+        pop eax
+        mov dword ptr [{hex(OB_PEND_FRAME)}], eax
         jmp MD_SKIP
     MD_OB_MODE:
         mov eax, dword ptr [{hex(PHASE_WORD)}]
@@ -729,13 +898,14 @@ def main_disp_code():
         call {hex(CAVE_CLEAR_VA)}
         jmp MD_PASS
     MD_OB_KEEP:
-        mov dword ptr [{hex(OB_IDLE_CNT)}], 0
+        xor eax, eax
+        mov dword ptr [{hex(OB_IDLE_CNT)}], eax
         mov eax, ebp
         call {hex(OB_KEEP_VA)}
         jmp MD_SKIP
 
     MD_NOT_MINE:
-        call CLR_PEND
+        call {hex(CLR_PEND_VA)}
     MD_PASS:
         popad
         popfd
@@ -744,12 +914,6 @@ def main_disp_code():
         call {hex(ENQ_VA)}
         add esp, 0x10
         jmp 0x5752FF
-    CLR_PEND:
-        xor eax, eax
-        mov dword ptr [{hex(OB_PEND_FRAME)}], eax
-        dec eax
-        mov dword ptr [{hex(OB_PEND_ZONE)}], eax
-        ret
     MD_SKIP:
         popad
         popfd
@@ -765,7 +929,7 @@ def main_disp_code():
 
 def obelisk_tick_code():
     """主循环每帧调用（仅翼神龙未选对象时）：
-    - OB_PEND_FRAME > 0：巨神兵单击等待窗口倒计时；到 0 弹出原生「是/否」选择框并置 -1。
+    - OB_PEND_FRAME > 0：巨神兵/翼神龙单击等待窗口倒计时；到 0 按 PROMPT_CARD 选提示文字并弹原生「是/否」选择框，置 -1。
     - OB_PEND_FRAME < 0：转到 OB_PROMPT_TICK_VA 等待原生对话框关闭并处理选择（不再用 Win32 MessageBox）。
     - 选祭品状态长时间无操作自动取消，避免残留状态误把之后召唤的怪兽献祭。"""
     return f"""
@@ -783,21 +947,56 @@ def obelisk_tick_code():
         jz OT_PEND_CANCEL
         cmp ebx, 5
         jae OT_PEND_CANCEL
-        mov eax, ebx
+        mov eax, {hex(OB_PROMPT_TEXT_VA)}
+        cmp dword ptr [{hex(PROMPT_CARD)}], 0
+        je OT_SHOW_CHOICE
+        cmp dword ptr [{hex(PROMPT_CARD)}], 1
+        je OT_RA_TEXT
+        mov eax, {hex(RA_REVIVE_TEXT_VA)}
+        jmp OT_SHOW_CHOICE
+    OT_RA_TEXT:
+        mov eax, {hex(RA_PROMPT_TEXT_VA)}
+    OT_SHOW_CHOICE:
         call {hex(OB_CHOICE_VA)}
         mov dword ptr [{hex(OB_PEND_FRAME)}], -1
         jmp OT_DONE
     OT_PEND_CANCEL:
-        mov dword ptr [{hex(OB_PEND_ZONE)}], -1
+        call {hex(CLR_PEND_VA)}
         jmp OT_DONE
     OT_CHECK_MODE:
         cmp byte ptr [{hex(OB_MODE_T)}], 0
-        je OT_DONE
+        je OT_AUTO_RA
         inc dword ptr [{hex(OB_IDLE_CNT)}]
         cmp dword ptr [{hex(OB_IDLE_CNT)}], {OB_IDLE_LIMIT}
-        jb OT_DONE
+        jb OT_AUTO_RA
         call {hex(CAVE_CLEAR_VA)}
         mov dword ptr [{hex(OB_IDLE_CNT)}], 0
+    OT_AUTO_RA:
+        cmp dword ptr [{hex(RA_REVIVED)}], 0
+        je OT_DONE
+        cmp dword ptr [{hex(PROMPT_CARD)}], 0
+        jne OT_DONE
+        test byte ptr [{hex(ACTIVE_PLAYER)}], 1
+        jz OT_DONE
+        mov esi, {hex(FIELD_P1_BASE)}
+        xor ebx, ebx
+    OT_RA_SCAN:
+        test byte ptr [esi+6], 2
+        jz OT_RA_NEXT
+        mov ax, word ptr [esi]
+        and ax, 0xfff
+        cmp ax, {hex(RA_SLOT)}
+        je OT_RA_FOUND
+    OT_RA_NEXT:
+        add esi, {hex(FIELD_ZONE_STRIDE)}
+        inc ebx
+        cmp ebx, 5
+        jb OT_RA_SCAN
+        jmp OT_DONE
+    OT_RA_FOUND:
+        mov dword ptr [{hex(OB_PEND_ZONE)}], ebx
+        mov byte ptr [{hex(PROMPT_CARD)}], 2
+        mov byte ptr [{hex(OB_PEND_FRAME)}], {RA_AUTO_FRAMES}
         jmp OT_DONE
     OT_PROMPT:
         jmp {hex(OB_PROMPT_TICK_VA)}
@@ -810,7 +1009,7 @@ def obelisk_tick_code():
 def obelisk_prompt_tick_code():
     """原生选择框显示中的每帧处理（OB_TICK 已 pushfd/pushad 后跳转进来）：
     - 原生对话框对象位于 [[0x5F3280]+0x1308]；[0xA53774] 为创建请求标志。
-    - 两者都为 0 表示对话框已关闭，读取 [0xA558B4]：1=是→发动效果，其余→变更表示形式。"""
+    - 两者都为 0 表示对话框已关闭，读取 [0xA558B4]：1=是→按 PROMPT_CARD 分发到巨神兵/翼神龙；其余→变更表示形式。"""
     return f"""
         mov eax, dword ptr [0x5F3280]
         test eax, eax
@@ -827,46 +1026,117 @@ def obelisk_prompt_tick_code():
         dec eax
         mov dword ptr [{hex(OB_PEND_ZONE)}], eax
         cmp ebx, 5
-        jae OP_DONE
+        jae OP_CLEAR
         cmp byte ptr [0xA558B4], 1
         jne OP_CHANGE
         mov eax, ebx
-        call {hex(CAVE_START_VA)}
-        jmp OP_DONE
+        call {hex(PROMPT_YES_VA)}
+        jmp OP_CLEAR
     OP_CHANGE:
-        push 0
-        push 0
-        push ebx
-        push 0x807F
-        call {hex(ENQ_VA)}
-        add esp, 0x10
+        cmp dword ptr [{hex(PROMPT_CARD)}], 2
+        je OP_RA_STAGE2
+        call {hex(PROMPT_NO_VA)}
+        jmp OP_CLEAR
+    OP_RA_STAGE2:
+        mov dword ptr [{hex(PROMPT_CARD)}], 1
+        mov dword ptr [{hex(RA_REVIVED)}], 0
+        mov dword ptr [{hex(OB_PEND_ZONE)}], ebx
+        mov dword ptr [{hex(OB_PEND_FRAME)}], eax
+        mov eax, {hex(RA_PROMPT_TEXT_VA)}
+        call {hex(OB_CHOICE_VA)}
+        jmp OP_DONE
+    OP_CLEAR:
+        xor eax, eax
+        mov dword ptr [{hex(PROMPT_CARD)}], eax
     OP_DONE:
         popad
         popfd
         ret
     """
 
-def ra_dispatch_code():
-    """翼神龙点击处理（从主分发 call 进入；EBP=点击怪兽格，始终跳过原生 0x7F）。"""
+def clr_pend_code():
+    """清掉巨神兵/翼神龙共用的单击待判定状态与提示框所属卡标记。"""
     return f"""
         xor eax, eax
         mov dword ptr [{hex(OB_PEND_FRAME)}], eax
         dec eax
         mov dword ptr [{hex(OB_PEND_ZONE)}], eax
-        cmp byte ptr [{hex(RA_MODE)}], 0
-        je RD_START
-        mov eax, dword ptr [{hex(PHASE_WORD)}]
-        cmp eax, dword ptr [{hex(RA_MARK)}]
-        je RD_KEEP
-        call {hex(CLEAR_RA_VA)}
-    RD_START:
-        mov eax, ebp
-        call {hex(START_RA_VA)}
+        xor eax, eax
+        mov dword ptr [{hex(PROMPT_CARD)}], eax
         ret
-    RD_KEEP:
-        mov eax, ebp
-        call {hex(KEEP_RA_VA)}
+    """
+
+def has_ra_target_code():
+    """检查对方场上是否有表侧怪兽（神之火焰合法目标），返回 EAX=1/0。"""
+    return f"""
+        push 5
+        pop ecx
+        mov esi, {hex(FIELD_BASE)}
+    HT_LOOP:
+        movzx eax, word ptr [esi]
+        and ax, 0xfff
+        jz HT_NEXT
+        cmp ax, 0xfff
+        je HT_NEXT
+        test byte ptr [esi+6], 2
+        jnz HT_YES
+    HT_NEXT:
+        add esi, {hex(FIELD_ZONE_STRIDE)}
+        dec ecx
+        jnz HT_LOOP
+        xor eax, eax
         ret
+    HT_YES:
+        xor eax, eax
+        inc eax
+        ret
+    """
+
+def prompt_yes_code():
+    """原生选择框选「是」：
+       PROMPT_CARD=0 巨神兵进入选祭品；
+       =1 翼神龙检查 LP/对方表侧怪兽后进入神之火焰选对象；
+       =2 特殊召唤翼神龙：支付 LP 至剩 100，支付数值加到攻/守。"""
+    return f"""
+        cmp dword ptr [{hex(PROMPT_CARD)}], 0
+        je PY_OBELISK
+        cmp dword ptr [{hex(PROMPT_CARD)}], 2
+        je {hex(RA_BOOST_VA)}
+        movzx eax, word ptr [{hex(LP_P1)}]
+        cmp eax, 1000
+        jbe PY_REJECT
+        call {hex(HAS_RA_TARGET_VA)}
+        test eax, eax
+        jz PY_REJECT
+        mov eax, ebx
+        jmp {hex(START_RA_VA)}
+    PY_OBELISK:
+        mov eax, ebx
+        jmp {hex(CAVE_START_VA)}
+    PY_REJECT:
+        push 2
+        call {hex(SOUND_VA)}
+        add esp, 4
+        ret
+    """
+
+def prompt_no_code():
+    """原生选择框选「否」：入队原生 0x807F 变更表示形式（合法性由游戏原逻辑处理）。"""
+    return f"""
+        push 0
+        push 0
+        push ebx
+        push 0x807F
+        call {hex(ENQ_VA)}
+        add esp, 0x10
+        ret
+    """
+
+def obelisk_help_pending0_code():
+    """旧巨神兵 help04 入口：先把提示框归属卡置为巨神兵，再走共用单击等待窗口。"""
+    return f"""
+        mov dword ptr [{hex(PROMPT_CARD)}], 0
+        jmp {hex(OB_HELP_PENDING_VA)}
     """
 
 def ui_final_code():
@@ -1132,22 +1402,20 @@ def place_ra_code():
         mov eax, dword ptr [esp+8]
         and eax, 1
         cmp eax, 1
-        jne PL_DONE
+        jne PL_OPP
         cmp dword ptr [{hex(RA_NORMAL)}], 0
-        je PL_SPECIAL
+        je PL_DONE
         mov dword ptr [{hex(RA_NORMAL)}], 0
         jmp PL_DONE
-    PL_SPECIAL:
-        movzx eax, word ptr [{hex(LP_P1)}]
-        cmp eax, 1
-        jbe PL_DONE
-        sub eax, 1
-        mov dword ptr [{hex(RA_ATAK)}], eax
-        mov dword ptr [{hex(RA_ADEV)}], eax
-        mov dword ptr [{hex(RA_ACTIVE)}], 1
-        mov dword ptr [{hex(RA_OWNER)}], 1
-        mov word ptr [{hex(LP_P1)}], 1
-        call {hex(HUD_SYNC_VA)}
+    PL_OPP:
+        cmp dword ptr [{hex(RA2_NORMAL)}], 0
+        je PL_OPP_SPECIAL
+        mov dword ptr [{hex(RA2_NORMAL)}], 0
+        mov dword ptr [{hex(RA2_ACTIVE)}], 1
+        jmp PL_DONE
+    PL_OPP_SPECIAL:
+        mov dword ptr [{hex(RA2_ACTIVE)}], 0
+        jmp PL_DONE
     PL_DONE:
         popad
         popfd
@@ -1160,6 +1428,7 @@ def poll_ra_code():
     """主循环每帧轮询：翼神龙已点选时，检测真实左键刚按下并点击对方表侧怪兽，支付1000LP并破坏。"""
     return f"""
         pushad
+        call {hex(OB_AI_TICK_VA)}
         cmp byte ptr [{hex(RA_MODE)}], 0
         jne PR_ACTIVE
         call {hex(OB_TICK_VA)}
@@ -1169,7 +1438,6 @@ def poll_ra_code():
         cmp byte ptr [{hex(RA_MOUSE_PREV)}], 0
         jne PR_DONE
         mov byte ptr [{hex(RA_MOUSE_PREV)}], 1
-        call {hex(RA_CLICK_VA)}
         jmp PR_DONE
     PR_IDLE_UP:
         mov byte ptr [{hex(RA_MOUSE_PREV)}], 0
@@ -1220,70 +1488,21 @@ def poll_ra_code():
         jmp 0x4940d6
     """
 
-def ra_click_start_code():
-    """轮询发现玩家在主要阶段点自己场上翼神龙时，不依赖原生换位合法性检查，
-    直接进入翼神龙主动效果选对象状态（解决召唤当回合点它提示不能变更攻击状态）。
-    前置过滤放在 0x5D9ED0（避开 0x5D9F00 战斗记录数组），主体放在 .obk 0xFB4。"""
-    return f"""
-        cmp dword ptr [{hex(OB_PEND_FRAME)}], 0
-        jl RC_RET
-        test byte ptr [{hex(ACTIVE_PLAYER)}], 1
-        jz RC_RET
-        mov eax, dword ptr [{hex(PHASE_WORD)}]
-        shr al, 1
-        and al, 7
-        cmp al, 2
-        je RC_OK
-        cmp al, 4
-        jne RC_RET
-    RC_OK:
-        test byte ptr [{hex(CLICK_OWNER)}], 1
-        jz RC_RET
-        cmp dword ptr [{hex(CLICK_BASE)}], 0
-        jne RC_RET
-        jmp {hex(RA_CLICK_TRAMP_VA)}
-    RC_RET:
-        ret
-    """
-
-def ra_click_body_code():
-    return f"""
-        mov ebx, dword ptr [{hex(CLICK_ZONE)}]
-        and ebx, 7
-        cmp ebx, 5
-        jae RB_RET
-        imul ecx, ebx, {hex(FIELD_ZONE_STRIDE)}
-        lea ecx, [ecx + {hex(FIELD_P1_BASE)}]
-        movzx edx, word ptr [ecx]
-        and edx, 0xfff
-        cmp edx, {hex(RA_SLOT)}
-        jne RB_RET
-        test byte ptr [ecx + 6], 2
-        jz RB_RET
-        mov eax, ebx
-        call {hex(START_RA_VA)}
-    RB_RET:
-        ret
-    """
-
 def hud_sync_code():
-    """把玩家实际 LP_P1 立刻同步到原生 LP 显示对象的 +0x24 渲染值，并清空残余滚动动画。
-    原生显示对象不是每帧从 LP_P1 取值，而是绘制 [UI+0xe68] 两个 0x40 对象中的 +0x24；
-    其中 +0x20==1 的是玩家生命值显示对象。只改 LP_P1 会让界面数字停在旧值。"""
+    """把玩家实际 LP_P1 立刻同步到原生 LP 显示对象 [0x5F3280]+0xE68+player*0x40 的 +0x24。
+    玩家索引为 1，对应对象在 [0x5F3280]+0xEA8；+0x20 存玩家索引，+0x24 是对应显示/滚动值。
+    只改 LP_P1 不会自动刷新界面，必须同步这个真实显示对象，并清掉残留滚动状态。"""
     return f"""
         pushad
-        mov eax, dword ptr [0x5F300C]
+        mov eax, dword ptr [0x5F3280]
         test eax, eax
         jz HS_DONE
-        lea esi, [eax + 0x9EC]
-        mov ecx, 2
-    HS_LOOP:
+        lea esi, [eax + 0xEA8]
         cmp dword ptr [esi + 0x20], 1
         je HS_FOUND
-        add esi, 0x40
-        dec ecx
-        jnz HS_LOOP
-        jmp HS_DONE
+        lea esi, [eax + 0xE68]
+        cmp dword ptr [esi + 0x20], 1
+        jne HS_DONE
     HS_FOUND:
         movzx edx, word ptr [{hex(LP_P1)}]
         mov dword ptr [esi + 0x24], edx
@@ -1294,6 +1513,44 @@ def hud_sync_code():
         mov dword ptr [esi + 0x3C], eax
     HS_DONE:
         popad
+        ret
+    """
+
+def lp_anim_code():
+    """LP 已由调用方直接改到新值后，刷新真实 HUD 显示对象并播放原生受伤音效（9）。
+    注意：不能调用原版 0x47C4F0 滚动函数——它每帧会通过 0x573FB0 再扣一次实际 LP，
+    调它会把已扣过的 LP 再扣一遍，导致 LP 变成 0 被判负。"""
+    return f"""
+        call {hex(HUD_SYNC_VA)}
+        push 9
+        call {hex(SOUND_VA)}
+        add esp, 4
+        ret
+    """
+
+def ra_boost_code():
+    """特殊召唤的翼神龙：把 LP 支付到剩 100，支付数值加到翼神龙当前攻/守。
+    特殊召唤时攻/守已置 0，因此第一次支付后就是 (原LP-100)/(原LP-100)；扣血同步真实 HUD+伤害音。"""
+    return f"""
+        pushfd
+        pushad
+        movzx eax, word ptr [{hex(LP_P1)}]
+        cmp eax, 100
+        jbe RB_REJECT
+        sub eax, 100
+        add dword ptr [{hex(RA_ATAK)}], eax
+        add dword ptr [{hex(RA_ADEV)}], eax
+        mov word ptr [{hex(LP_P1)}], 100
+        call {hex(LP_ANIM_VA)}
+        mov dword ptr [{hex(RA_REVIVED)}], 0
+        jmp RB_DONE
+    RB_REJECT:
+        push 2
+        call {hex(SOUND_VA)}
+        add esp, 4
+    RB_DONE:
+        popad
+        popfd
         ret
     """
 
@@ -1452,13 +1709,13 @@ def obelisk_help_pending_code():
     """
 
 def obelisk_choice_code():
-    """巨神兵单击后弹出游戏原生「是/否」选择框（与左轮手枪龙/时间魔术师同款 UI）：
-    - 0x5bf800 设置提示文本并请求创建原生 UI；5bf9a0(1,0) 指定为双按钮确认框。
+    """弹出游戏原生「是/否」选择框（与左轮手枪龙/时间魔术师同款 UI）：
+    - EAX = 提示文本地址；0x5bf800 设置提示文本并请求创建原生 UI；5bf9a0(1,0) 指定双按钮确认框。
     - 非阻塞返回；OB_TICK 置 OB_PEND_FRAME=-1，之后由 OB_PROMPT_TICK 等待原生对话框关闭并读取结果。"""
     return f"""
         pushfd
         pushad
-        push {hex(OB_PROMPT_TEXT_VA)}
+        push eax
         call 0x5BF800
         add esp, 4
         push 0
@@ -1505,6 +1762,206 @@ def obelisk_fire_flash_code():
         ret
     """
 
+def overlay_launch_code():
+    """游戏启动后在主循环里只执行一次：拼出同目录 slifer_summon_overlay.exe 并用 WinExec 拉起。"""
+    return f"""
+        pushad
+        cmp byte ptr [{hex(OVERLAY_FLAG)}], 0
+        jne OL_DONE
+        mov byte ptr [{hex(OVERLAY_FLAG)}], 1
+        push 260
+        push {hex(OVERLAY_PATH_BUF)}
+        push 0
+        call dword ptr [0x5DA094]
+        push {hex(OVERLAY_PATH_BUF)}
+        call dword ptr [0x5DA068]
+        test eax, eax
+        jle OL_DONE
+        mov ecx, eax
+        lea edi, [{hex(OVERLAY_PATH_BUF)} + ecx - 1]
+    OL_SCAN:
+        cmp byte ptr [edi], 0x5c
+        je OL_FOUND
+        dec edi
+        lea eax, [{hex(OVERLAY_PATH_BUF)}]
+        cmp edi, eax
+        jae OL_SCAN
+        jmp OL_DONE
+    OL_FOUND:
+        inc edi
+        push {hex(OVERLAY_STR_EXE)}
+        push edi
+        call dword ptr [0x5DA074]
+        push {hex(OVERLAY_STR_KERNEL)}
+        call dword ptr [0x5DA078]
+        test eax, eax
+        jz OL_DONE
+        push {hex(OVERLAY_STR_WINEXEC)}
+        push eax
+        call dword ptr [0x5DA1C8]
+        test eax, eax
+        jz OL_DONE
+        push 1
+        push {hex(OVERLAY_PATH_BUF)}
+        call eax
+    OL_DONE:
+        popad
+        ret
+    """
+
+def obelisk_ai_tick_code():
+    """CPU 巨神兵自动发动清场效果：
+    条件：CPU 回合主要阶段1/2；CPU 场上表侧巨神兵(槽0x454)且另有至少2只怪兽；
+          玩家场上有表侧怪兽；本回合/本阶段尚未自动发动过。
+    动作：以 CPU 身份(动作不带玩家位0x8000)入队 0x57/0x95 解放两只怪兽，
+          再按玩家巨神兵原有效果编码 0x79 破坏玩家场上表侧怪兽。"""
+    return f"""
+        call {hex(OVERLAY_LAUNCH_VA)}
+        pushad
+        test byte ptr [{hex(ACTIVE_PLAYER)}], 1
+        jnz OAI_CLEAR
+        cmp byte ptr [{hex(OB_AI_ARM)}], 0
+        jne OAI_DONE
+        movzx eax, byte ptr [{hex(PHASE_WORD)}]
+        shr eax, 1
+        and eax, 7
+        cmp eax, 2
+        je OAI_PHASE
+        cmp eax, 4
+        jne OAI_DONE
+    OAI_PHASE:
+        mov dword ptr [{hex(OB_AI_ZONE)}], -1
+        xor ecx, ecx
+    OAI_FIND:
+        imul eax, ecx, {hex(FIELD_ZONE_STRIDE)}
+        lea edi, [eax + {hex(FIELD_BASE)}]
+        movzx edx, word ptr [edi]
+        and edx, 0xfff
+        jz OAI_FIND_NEXT
+        cmp edx, 0xfff
+        je OAI_FIND_NEXT
+        cmp edx, 0x454
+        jne OAI_FIND_NEXT
+        test byte ptr [edi + 6], 2
+        jz OAI_FIND_NEXT
+        mov dword ptr [{hex(OB_AI_ZONE)}], ecx
+        jmp OAI_FIND_OK
+    OAI_FIND_NEXT:
+        inc ecx
+        cmp ecx, 5
+        jl OAI_FIND
+        jmp OAI_CLEAR
+    OAI_FIND_OK:
+        mov dword ptr [{hex(OB_AI_C1)}], -1
+        mov dword ptr [{hex(OB_AI_C2)}], -1
+        xor ecx, ecx
+    OAI_COLLECT:
+        cmp ecx, dword ptr [{hex(OB_AI_ZONE)}]
+        je OAI_COLLECT_NEXT
+        imul eax, ecx, {hex(FIELD_ZONE_STRIDE)}
+        lea edi, [eax + {hex(FIELD_BASE)}]
+        movzx edx, word ptr [edi]
+        and edx, 0xfff
+        jz OAI_COLLECT_NEXT
+        cmp edx, 0xfff
+        je OAI_COLLECT_NEXT
+        cmp dword ptr [{hex(OB_AI_C1)}], -1
+        jne OAI_TRY_C2
+        mov dword ptr [{hex(OB_AI_C1)}], ecx
+        jmp OAI_COLLECT_NEXT
+    OAI_TRY_C2:
+        mov dword ptr [{hex(OB_AI_C2)}], ecx
+        jmp OAI_COLLECT_OK
+    OAI_COLLECT_NEXT:
+        inc ecx
+        cmp ecx, 5
+        jl OAI_COLLECT
+        jmp OAI_CLEAR
+    OAI_COLLECT_OK:
+        xor ecx, ecx
+    OAI_TGT_CHECK:
+        imul eax, ecx, {hex(FIELD_ZONE_STRIDE)}
+        lea edi, [eax + {hex(FIELD_P1_BASE)}]
+        movzx edx, word ptr [edi]
+        and edx, 0xfff
+        jz OAI_TGT_NEXT
+        cmp edx, 0xfff
+        je OAI_TGT_NEXT
+        test byte ptr [edi + 6], 2
+        jz OAI_TGT_NEXT
+        jmp OAI_TGT_OK
+    OAI_TGT_NEXT:
+        inc ecx
+        cmp ecx, 5
+        jl OAI_TGT_CHECK
+        jmp OAI_CLEAR
+    OAI_TGT_OK:
+        mov ebx, dword ptr [{hex(OB_AI_C1)}]
+        push 0
+        push 0
+        push ebx
+        push 0x57
+        call {hex(ENQ_VA)}
+        add esp, 16
+        push 0
+        push 0
+        push ebx
+        push 0x95
+        call {hex(ENQ_VA)}
+        add esp, 16
+        mov ebx, dword ptr [{hex(OB_AI_C2)}]
+        push 0
+        push 0
+        push ebx
+        push 0x57
+        call {hex(ENQ_VA)}
+        add esp, 16
+        push 0
+        push 0
+        push ebx
+        push 0x95
+        call {hex(ENQ_VA)}
+        add esp, 16
+        xor ebx, ebx
+    OAI_KILL:
+        imul eax, ebx, {hex(FIELD_ZONE_STRIDE)}
+        lea edi, [eax + {hex(FIELD_P1_BASE)}]
+        movzx edx, word ptr [edi]
+        and edx, 0xfff
+        jz OAI_KILL_NEXT
+        cmp edx, 0xfff
+        je OAI_KILL_NEXT
+        test byte ptr [edi + 6], 2
+        jz OAI_KILL_NEXT
+        movzx edx, word ptr [edi + 2]
+        mov eax, edx
+        shr eax, 14
+        and eax, 1
+        and edx, 1
+        xor eax, edx
+        cmp eax, 0
+        setne al
+        movzx eax, al
+        add eax, 2
+        push eax
+        push 1
+        push ebx
+        push 0x79
+        call {hex(ENQ_VA)}
+        add esp, 16
+    OAI_KILL_NEXT:
+        inc ebx
+        cmp ebx, 5
+        jl OAI_KILL
+        mov byte ptr [{hex(OB_AI_ARM)}], 1
+        jmp OAI_DONE
+    OAI_CLEAR:
+        mov byte ptr [{hex(OB_AI_ARM)}], 0
+    OAI_DONE:
+        popad
+        ret
+    """
+
 def build_all():
     blobs = {}
     blobs[TRAP_FILTER_VA] = asm(trap_filter_code(), TRAP_FILTER_VA)
@@ -1512,56 +1969,73 @@ def build_all():
     blobs[TRAP_GOD_VA] = asm(trap_god_code(), TRAP_GOD_VA)
     blobs[BLOCK2_VA] = asm(block2_code(), BLOCK2_VA)
     blobs[CAPTURE_VA] = asm(capture_code(), CAPTURE_VA)
+    blobs[RA_CAP2_VA] = asm(ra_tribute_capture_code(), RA_CAP2_VA)
+    assert len(blobs[RA_CAP2_VA]) <= AI_BRANCH_VA - RA_CAP2_VA, len(blobs[RA_CAP2_VA])
     blobs[R2_VA] = asm(r2_code(), R2_VA)
+    assert len(blobs[R2_VA]) <= RA2_ATAK - R2_VA, len(blobs[R2_VA])
     blobs[SPECIAL_HELPER_VA] = asm(special_helper_code(), SPECIAL_HELPER_VA)
     blobs[END_HELPER_VA] = asm(end_helper_code(), END_HELPER_VA)
     blobs[CLEAR_RA_VA] = asm(clear_ra_code(), CLEAR_RA_VA)
     blobs[START_RA_VA] = asm(start_ra_code(), START_RA_VA)
     blobs[KEEP_RA_VA] = asm(keep_ra_code(), KEEP_RA_VA)
     blobs[FIRE_RA_VA] = asm(fire_ra_code(), FIRE_RA_VA)
+    blobs[LP_ANIM_VA] = asm(lp_anim_code(), LP_ANIM_VA)
+    assert len(blobs[LP_ANIM_VA]) <= RA_BOOST_VA - LP_ANIM_VA, len(blobs[LP_ANIM_VA])
+    blobs[RA_BOOST_VA] = asm(ra_boost_code(), RA_BOOST_VA)
+    assert len(blobs[RA_BOOST_VA]) <= RA_REVIVED - RA_BOOST_VA, len(blobs[RA_BOOST_VA])
     blobs[HELP_NEW_VA] = asm(help_new_code(), HELP_NEW_VA)
     blobs[OB_ANYHELP_VA] = asm(obelisk_anyhelp_code(), OB_ANYHELP_VA)
     assert len(blobs[OB_ANYHELP_VA]) <= EXT_SEC_VA + 0x400 - OB_ANYHELP_VA
     blobs[MAIN_DISP_VA] = asm(main_disp_code(), MAIN_DISP_VA)
-    assert len(blobs[MAIN_DISP_VA]) <= 0x5EAF00 - MAIN_DISP_VA, len(blobs[MAIN_DISP_VA])
+    assert len(blobs[MAIN_DISP_VA]) <= EXT_SEC_VA + OBK_ALLOC_SIZE - MAIN_DISP_VA, len(blobs[MAIN_DISP_VA])
     blobs[OB_TICK_VA] = asm(obelisk_tick_code(), OB_TICK_VA)
-    assert len(blobs[OB_TICK_VA]) <= RA_DISPATCH_VA - OB_TICK_VA, len(blobs[OB_TICK_VA])
-    blobs[RA_DISPATCH_VA] = asm(ra_dispatch_code(), RA_DISPATCH_VA)
-    assert len(blobs[RA_DISPATCH_VA]) <= PLACE_RA_VA - RA_DISPATCH_VA, len(blobs[RA_DISPATCH_VA])
+    assert len(blobs[OB_TICK_VA]) <= PROMPT_YES_VA - OB_TICK_VA, len(blobs[OB_TICK_VA])
+    blobs[PROMPT_YES_VA] = asm(prompt_yes_code(), PROMPT_YES_VA)
+    assert len(blobs[PROMPT_YES_VA]) <= OB_PROMPT_TICK_VA - PROMPT_YES_VA, len(blobs[PROMPT_YES_VA])
+    blobs[PROMPT_NO_VA] = asm(prompt_no_code(), PROMPT_NO_VA)
+    assert len(blobs[PROMPT_NO_VA]) <= EXT_SEC_VA + 0xE80 - PROMPT_NO_VA, len(blobs[PROMPT_NO_VA])
+    blobs[CLR_PEND_VA] = asm(clr_pend_code(), CLR_PEND_VA)
+    assert len(blobs[CLR_PEND_VA]) <= OB_CHOICE_VA - CLR_PEND_VA, len(blobs[CLR_PEND_VA])
+    blobs[HAS_RA_TARGET_VA] = asm(has_ra_target_code(), HAS_RA_TARGET_VA)
+    assert len(blobs[HAS_RA_TARGET_VA]) <= 0x5D9F00 - HAS_RA_TARGET_VA, len(blobs[HAS_RA_TARGET_VA])
+    blobs[OB_HELP_PENDING0_VA] = asm(obelisk_help_pending0_code(), OB_HELP_PENDING0_VA)
+    assert len(blobs[OB_HELP_PENDING0_VA]) <= VARS_VA - OB_HELP_PENDING0_VA, len(blobs[OB_HELP_PENDING0_VA])
     blobs[OB_HELP_PENDING_VA] = asm(obelisk_help_pending_code(), OB_HELP_PENDING_VA)
     assert len(blobs[OB_HELP_PENDING_VA]) <= 0x5DA000 - OB_HELP_PENDING_VA, len(blobs[OB_HELP_PENDING_VA])
     blobs[PLACE_RA_VA] = asm(place_ra_code(), PLACE_RA_VA)
+    assert len(blobs[PLACE_RA_VA]) <= PROMPT_NO_VA - PLACE_RA_VA, len(blobs[PLACE_RA_VA])
     blobs[ENQ_WRAP_VA] = asm(enq_wrapper_code(), ENQ_WRAP_VA)
     blobs[UI_FINAL_VA] = asm(ui_final_code(), UI_FINAL_VA)
     blobs[UI_STATE14_VA] = asm(ui_state14_code(), UI_STATE14_VA)
     blobs[AI_BRANCH_VA] = asm(ai_branch_code(), AI_BRANCH_VA)
     blobs[POLL_VA] = asm(poll_ra_code(), POLL_VA)
+    blobs[OB_AI_TICK_VA] = asm(obelisk_ai_tick_code(), OB_AI_TICK_VA)
+    assert OB_AI_TICK_VA + len(blobs[OB_AI_TICK_VA]) <= OVERLAY_LAUNCH_VA
+    blobs[OVERLAY_LAUNCH_VA] = asm(overlay_launch_code(), OVERLAY_LAUNCH_VA)
+    assert OVERLAY_LAUNCH_VA + len(blobs[OVERLAY_LAUNCH_VA]) <= OVERLAY_STR_EXE
+    assert OVERLAY_PATH_BUF + 260 <= EXT_SEC_VA + OBK_ALLOC_SIZE
     blobs[SKY_FLASH_HELPER_VA] = asm(sky_dragon_flash_code(), SKY_FLASH_HELPER_VA)
     blobs[OB_FIRE_FX_VA] = asm(obelisk_fire_flash_code(), OB_FIRE_FX_VA)
     assert SKY_FLASH_HELPER_VA + len(blobs[SKY_FLASH_HELPER_VA]) <= 0x5EA400
     assert OB_FIRE_FX_VA + len(blobs[OB_FIRE_FX_VA]) <= 0x5D9E40
-    blobs[RA_CLICK_A_VA] = asm(ra_click_start_code(), RA_CLICK_A_VA)
-    blobs[RA_CLICK_TRAMP_VA] = jmp_bytes(RA_CLICK_TRAMP_VA, RA_CLICK_VA, 5)
-    blobs[RA_CLICK_VA] = asm(ra_click_body_code(), RA_CLICK_VA)
     blobs[OB_CHOICE_VA] = asm(obelisk_choice_code(), OB_CHOICE_VA)
-    assert len(blobs[OB_CHOICE_VA]) <= OB_PROMPT_TICK_VA - OB_CHOICE_VA, len(blobs[OB_CHOICE_VA])
+    assert len(blobs[OB_CHOICE_VA]) <= 0x5D9FC0 - OB_CHOICE_VA, len(blobs[OB_CHOICE_VA])
     blobs[OB_PROMPT_TICK_VA] = asm(obelisk_prompt_tick_code(), OB_PROMPT_TICK_VA)
-    assert len(blobs[OB_PROMPT_TICK_VA]) <= 0x5D9FC0 - OB_PROMPT_TICK_VA, len(blobs[OB_PROMPT_TICK_VA])
+    assert len(blobs[OB_PROMPT_TICK_VA]) <= MAIN_DISP_VA - OB_PROMPT_TICK_VA, len(blobs[OB_PROMPT_TICK_VA])
     blobs[HUD_SYNC_VA] = asm(hud_sync_code(), HUD_SYNC_VA)
     assert len(blobs[TRAP_FILTER_VA]) <= EXT_SEC_VA + 0x200 - TRAP_FILTER_VA, len(blobs[TRAP_FILTER_VA])
     assert len(blobs[TRAP_LOOKUP_VA]) <= 0x380 - 0x345, len(blobs[TRAP_LOOKUP_VA])
     assert len(blobs[TRAP_GOD_VA]) <= 0x5EA3A0 - TRAP_GOD_VA, len(blobs[TRAP_GOD_VA])
     assert len(blobs[HUD_SYNC_VA]) <= EXT_SEC_VA + 0x300 - HUD_SYNC_VA, len(blobs[HUD_SYNC_VA])
     assert len(blobs[POLL_VA]) <= 0x5EB000 - POLL_VA, len(blobs[POLL_VA])
-    assert len(blobs[RA_CLICK_A_VA]) <= RA_CLICK_TRAMP_VA - RA_CLICK_A_VA, len(blobs[RA_CLICK_A_VA])
-    assert len(blobs[RA_CLICK_TRAMP_VA]) <= 0x5D9F40 - RA_CLICK_TRAMP_VA
     assert OB_CHOICE_VA >= 0x5D9F40 and OB_CHOICE_VA + len(blobs[OB_CHOICE_VA]) <= 0x5D9FC0
-    assert len(blobs[RA_CLICK_VA]) <= EXT_SEC_VA + EXT_SEC_SIZE - RA_CLICK_VA, len(blobs[RA_CLICK_VA])
+    assert len(RA_PROMPT_TEXT.encode('gbk') + b'\x00') <= EXT_SEC_VA + EXT_SEC_SIZE - RA_PROMPT_TEXT_VA
+    assert len(RA_REVIVE_PROMPT_TEXT.encode('gbk') + b'\x00') <= OB_TICK_VA - RA_REVIVE_TEXT_VA
     # .obk 内所有块不能互相重叠，也不能压到 VARS_VA 的变量区
     ext = sorted((va, va + len(b), len(b)) for va, b in blobs.items() if va >= EXT_SEC_VA)
     for i, (va, end, ln) in enumerate(ext):
-        assert end <= EXT_SEC_VA + EXT_SEC_SIZE, hex(end)
-        assert end <= VARS_VA or va >= VARS_VA + 0x2c, ('VARS overlap', hex(va), hex(end))
+        assert end <= EXT_SEC_VA + OBK_ALLOC_SIZE, hex(end)
+        assert end <= VARS_VA or va >= VARS_VA + 0x30, ('VARS overlap', hex(va), hex(end))
         if i:
             assert ext[i - 1][1] <= va, ('blob overlap', hex(ext[i - 1][1]), hex(va))
     return blobs
@@ -1670,20 +2144,12 @@ def special_helper_code():
         jz SP_RA_OPP
         or dword ptr [{hex(REVIVED_MASK)}], 4
         call {hex(CLEAR_RA_VA)}
-        movzx eax, word ptr [{hex(LP_P1)}]
-        xor edx, edx
-        cmp eax, 1
-        jbe SP_SET
-        mov edx, eax
-        dec edx
-        mov word ptr [{hex(LP_P1)}], 1
-    SP_SET:
-        mov dword ptr [{hex(RA_ATAK)}], edx
-        mov dword ptr [{hex(RA_ADEV)}], edx
+        mov dword ptr [{hex(RA_ATAK)}], 0
+        mov dword ptr [{hex(RA_ADEV)}], 0
         mov dword ptr [{hex(RA_ACTIVE)}], 1
         mov dword ptr [{hex(RA_OWNER)}], 1
         mov dword ptr [{hex(RA_NORMAL)}], 0
-        call {hex(HUD_SYNC_VA)}
+        mov dword ptr [{hex(RA_REVIVED)}], 1
         jmp SP_DONE
     SP_RA_OPP:
         or dword ptr [{hex(REVIVED_MASK)}], 0x400
@@ -1834,6 +2300,15 @@ def enq_wrapper_code():
         call {hex(TRAP_FILTER_VA)}
         test eax, eax
         jnz EW_DROP
+        mov ecx, dword ptr [esp + 0x24]
+        mov edx, dword ptr [esp + 0x28]
+        mov esi, dword ptr [esp + 0x2c]
+        mov edi, dword ptr [esp + 0x30]
+        call {hex(RA_CAP2_VA)}
+        mov ecx, dword ptr [esp + 0x24]
+        mov edx, dword ptr [esp + 0x28]
+        mov esi, dword ptr [esp + 0x2c]
+        mov edi, dword ptr [esp + 0x30]
         mov eax, ecx
         and eax, 0x7fff
         cmp eax, 0xe6
@@ -1851,10 +2326,6 @@ def enq_wrapper_code():
         cmp dword ptr [{hex(REVIVED_MASK)}], 0
         je EW_FWD
         xor eax, eax
-        mov edx, ecx
-        and edx, 0x7fff
-        cmp edx, 0x33
-        sete al
         call {hex(END_HELPER_VA)}
     EW_FWD:
         popad
@@ -1943,21 +2414,39 @@ LEGACY_COMPAT_HOOKS = [
     (0x58D468, 5, '565753e810', 0x5EA728),
 ]
 
-def apply_patch(data):
-    blobs = build_all()
-    # 取 .obk 文件偏移
+def ensure_obk_capacity(data):
+    """把 .obk 从 0x1000 扩到 0x2000（8KB），返回 .obk 文件偏移 raw。
+    原版底包没有 .obk；旧补丁创建的是 0x1000 单页。扩页只在文件末尾追加，
+    并更新节表 VirtualSize/SizeOfRawData 与 PE SizeOfImage，避免覆盖任何字节。"""
     e_lfanew = struct.unpack_from('<I', data, 0x3C)[0]
     num = struct.unpack_from('<H', data, e_lfanew + 6)[0]
     opt_size = struct.unpack_from('<H', data, e_lfanew + 20)[0]
     sec_tab = e_lfanew + 24 + opt_size
-    raw = None
     for i in range(num):
         off = sec_tab + i * 40
-        if bytes(data[off:off + 8]).rstrip(b'\x00') == b'.obk':
-            raw = struct.unpack_from('<I', data, off + 20)[0]; break
-    assert raw is not None, 'no .obk section'
+        if bytes(data[off:off + 8]).rstrip(b'\x00') != b'.obk':
+            continue
+        raw = struct.unpack_from('<I', data, off + 20)[0]
+        rawsize = struct.unpack_from('<I', data, off + 16)[0]
+        if rawsize < OBK_ALLOC_SIZE:
+            assert raw + rawsize == len(data), (hex(raw), hex(rawsize), hex(len(data)))
+            data.extend(b'\x00' * (OBK_ALLOC_SIZE - rawsize))
+            struct.pack_into('<I', data, off + 8, OBK_ALLOC_SIZE)   # VirtualSize
+            struct.pack_into('<I', data, off + 16, OBK_ALLOC_SIZE)  # SizeOfRawData
+            img_off = e_lfanew + 24 + 56  # OptionalHeader.SizeOfImage
+            va_rva = struct.unpack_from('<I', data, off + 12)[0]
+            old_img = struct.unpack_from('<I', data, img_off)[0]
+            new_img = max(old_img, va_rva + OBK_ALLOC_SIZE)
+            struct.pack_into('<I', data, img_off, new_img)
+        return raw
+    raise AssertionError('no .obk section')
+
+def apply_patch(data):
+    blobs = build_all()
+    raw = ensure_obk_capacity(data)
     # 写入 .obk 代码（从 0x400 开始整块覆盖，保留旧 0x000..0x3C3 巨神兵代码）
     data[raw + 0x3D0:raw + EXT_SEC_SIZE] = b'\x00' * (EXT_SEC_SIZE - 0x3D0)
+    data[raw + EXT_SEC_SIZE:raw + OBK_ALLOC_SIZE] = b'\x00' * (OBK_ALLOC_SIZE - EXT_SEC_SIZE)
     # 清掉以前误放在 0x3B0 的 HUD 代码，恢复 GetAsyncKeyState 字符串结尾与 LBUT_CACHE 原状
     data[raw + 0x3B0:raw + 0x3D0] = b'\x00' * 0x20
     data[raw + 0x345:raw + 0x380] = b'\x00' * (0x380 - 0x345)
@@ -1979,10 +2468,19 @@ def apply_patch(data):
     assert data[raw + 0x06:raw + 0x09] == bytes.fromhex('83f804')
     assert data[raw + 0x09:raw + 0x0B] == b'\x0f\x85'
     data[raw + 0x09:raw + 0x0F] = b'\x0f\x85' + struct.pack('<i', OB_ANYHELP_VA - (EXT_SEC_VA + 0x0F))
-    # 变量初始化
+    # 变量初始化（含 PROMPT_CARD）
     vo = raw + (VARS_VA - EXT_SEC_VA)
-    struct.pack_into('<11I', data, vo, 0, 0xFFFFFFFF, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    struct.pack_into('<12I', data, vo, 0, 0xFFFFFFFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    # 对手翼神龙数值与双方通常召唤祭品捕获状态（RA_PEND_OWNER 初始 -1）
+    struct.pack_into('<8I', data, raw + (RA2_ATAK - EXT_SEC_VA),
+                     0, 0, 0, 0, 0xFFFFFFFF, 0, 0, 0)
     struct.pack_into('<III', data, raw + (OB_PEND_FRAME - EXT_SEC_VA), 0, 0xFFFFFFFF, 0)
+    struct.pack_into('<IIII', data, raw + (OB_AI_VARS_VA - EXT_SEC_VA), 0, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF)
+    data[raw + (OVERLAY_FLAG - EXT_SEC_VA)] = 0
+    for off, bb in [(OVERLAY_STR_EXE - EXT_SEC_VA, b"slifer_summon_overlay.exe\x00"),
+                    (OVERLAY_STR_KERNEL - EXT_SEC_VA, b"kernel32.dll\x00"),
+                    (OVERLAY_STR_WINEXEC - EXT_SEC_VA, b"WinExec\x00")]:
+        data[raw + off:raw + off + len(bb)] = bb
     # 恢复旧代码洞里仍被其他钩子使用的代码（AI日志桩 0x5EA600、召唤检查跳板 0x5EA780）
     for va, legacy in LEGACY_CAVE_RESTORE:
         off = va - 0x400000
@@ -2011,6 +2509,22 @@ def apply_patch(data):
     prompt_text = OB_PROMPT_TEXT.encode('gbk') + b'\x00'
     assert len(prompt_text) <= 0x5D9CB0 - OB_PROMPT_TEXT_VA, len(prompt_text)
     data[OB_PROMPT_TEXT_VA - 0x400000:OB_PROMPT_TEXT_VA - 0x400000 + len(prompt_text)] = prompt_text
+    # 翼神龙原生选择框文本（.obk 0xA5EFB4..0xA5F000，避开 ENQ_WRAP 与 PLACE_RA）
+    ra_prompt_text = RA_PROMPT_TEXT.encode('gbk') + b'\x00'
+    ra_text_off = raw + (RA_PROMPT_TEXT_VA - EXT_SEC_VA)
+    assert len(ra_prompt_text) <= EXT_SEC_VA + EXT_SEC_SIZE - RA_PROMPT_TEXT_VA, len(ra_prompt_text)
+    data[ra_text_off:ra_text_off + len(ra_prompt_text)] = ra_prompt_text
+    # 复活翼神龙第一问原生选择框文本（.obk 第二页）
+    rev_text = RA_REVIVE_PROMPT_TEXT.encode('gbk') + b'\x00'
+    rev_off = raw + (RA_REVIVE_TEXT_VA - EXT_SEC_VA)
+    assert len(rev_text) <= OB_TICK_VA - RA_REVIVE_TEXT_VA, len(rev_text)
+    data[rev_off:rev_off + len(rev_text)] = rev_text
+    struct.pack_into('<I', data, raw + (RA_REVIVED - EXT_SEC_VA), 0)
+    # 9星 CPU 卡组池：原6套 8901/8902/9001/8903/9002/8904 -> 增加第7套 9003（tiankonglong 卡组）
+    assert CPU_9003_STR_VA + len(CPU_9003_STR) <= RA_REVIVE_TEXT_VA
+    data[raw + (CPU_9003_STR_VA - EXT_SEC_VA):raw + (CPU_9003_STR_VA - EXT_SEC_VA) + len(CPU_9003_STR)] = CPU_9003_STR
+    struct.pack_into('<I', data, 0x5DB0A4 - 0x400000, 7)       # 9星卡组数量 6 -> 7
+    struct.pack_into('<I', data, 0x5DB168 - 0x400000, CPU_9003_STR_VA)  # 第7个槽位指向 "9003"
     # ENQ 动作日志包装 + 三幻神特殊召唤（死者苏生等）落地与结束阶段送墓
     data[ENQ_VA - 0x400000:ENQ_VA - 0x400000 + 5] = jmp_bytes(ENQ_VA, ENQ_WRAP_VA)
     # BLOCK 跳板
@@ -2022,13 +2536,13 @@ def apply_patch(data):
     data[PLACE_OFF:PLACE_OFF + 5] = jmp_bytes(PLACE_VA_HOOK, PLACE_RA_VA)
     # 0x5EAA00 已是天空龙补丁 AI_BRANCH 的新家，绝不能再清空；
     # 巨神兵帮助待判定桩已搬去 .obk 0xA5E2FF，不再覆盖 AI_BRANCH。
-    # 旧巨神兵帮助钩子 help04 -> MODE=0 的启动改走单击等待窗口（0x5EAAE0）
+    # 旧巨神兵帮助钩子 help04 -> MODE=0 的启动先置 PROMPT_CARD=0，再走单击等待窗口
     hsrc = 0xA5E0F1
     cur = data[raw + 0xF1:raw + 0xF6]
     assert cur[0] == 0xE8, cur.hex()
     cold = hsrc + 5 + struct.unpack_from('<i', cur, 1)[0]
-    assert cold in (CAVE_START_VA, OB_HELP_PENDING_VA, 0x5EAAE0, EXT_SEC_VA + 0x2FF), hex(cold)
-    data[raw + 0xF1:raw + 0xF6] = b'\xe8' + struct.pack('<i', OB_HELP_PENDING_VA - (hsrc + 5))
+    assert cold in (CAVE_START_VA, OB_HELP_PENDING_VA, OB_HELP_PENDING0_VA, 0x5EAAE0, EXT_SEC_VA + 0x2FF), hex(cold)
+    data[raw + 0xF1:raw + 0xF6] = b'\xe8' + struct.pack('<i', OB_HELP_PENDING0_VA - (hsrc + 5))
     # 魔法/陷阱不取对象全场破坏（雷击等）通用过滤：从目标掩码剔除三幻神
     mf = mask_filter_code()
     assert len(mf) <= 0x120, len(mf)
@@ -2067,7 +2581,8 @@ def patch_file(path):
             data[off:off + n] = base[off:off + n]
     orig_len = len(data)
     apply_patch(data)
-    assert len(data) == orig_len and data[:2] == b'MZ', 'patch changed exe size/header'
+    assert len(data) in (orig_len, orig_len + (OBK_ALLOC_SIZE - 0x1000)) and data[:2] == b'MZ', \
+        ('patch changed exe size/header', hex(orig_len), hex(len(data)))
     try:
         with open(path, 'wb') as f: f.write(data)
     except PermissionError:
@@ -2128,8 +2643,13 @@ def sync_mode_exes(game_dir, patched_data):
         if len(mbase) != len(jbase): continue
         out = bytearray(patched_data)
         conflicts = []
+        # PE 头里被“追加 .obk 节”改过的字段（节数、SizeOfImage、.obk 节表项）必须保留 patched_data 的新值，
+        # 不能被各模式底包里旧的同位置字节覆盖。
+        patched_header = {i for i in range(min(0x1000, len(jbase))) if patched_data[i] != jbase[i]}
         for i in range(len(jbase)):
             if jbase[i] != mbase[i]:
+                if i in patched_header:
+                    continue
                 if out[i] != jbase[i]: conflicts.append(i)
                 out[i] = mbase[i]
         assert not conflicts, (name, [hex(x) for x in conflicts[:10]])

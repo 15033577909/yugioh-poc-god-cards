@@ -77,7 +77,7 @@ def build_cave():
     c += bytes.fromhex("33c98a889cf25600ff248d88f25600")            # 原索引表跳转
     sl = len(c)
     struct.pack_into('<i', c, je + 2, (va(CAVE_OFF) + sl) - (va(CAVE_OFF) + je + 6))
-    c += bytes.fromhex("8a86685da500")                              # mov al,[esi+0xA55D68] 手卡数
+    c += bytes.fromhex("8a866a5da500")                              # mov al,[esi+0xA55D6A] 自己手卡数（+2，对应手卡列表）
     c += bytes.fromhex("25ff000000")                                # and eax,0xff
     c += bytes.fromhex("69c0e8030000")                              # imul eax,eax,1000
     c += bytes.fromhex("8bd8895c2418")                              # mov ebx,eax ; mov [esp+0x18],ebx

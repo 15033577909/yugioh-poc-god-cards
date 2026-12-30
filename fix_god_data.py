@@ -9,7 +9,7 @@ ROOT = r"C:\Yu-Gi-Oh! Power of Chaos 20th Anniversary"
 GAMES = ["Joey the Passion", "Yugi the Destiny"]
 RACE_DIVINE_BEAST = 5
 SLOTS = {
-    951: dict(name="天空龙", race=RACE_DIVINE_BEAST, atk=None, df=None),
+    951: dict(name="天空龙", race=RACE_DIVINE_BEAST, atk=0, df=0),
     1108: dict(name="巨神兵", race=RACE_DIVINE_BEAST, atk=400, df=400),
 }
 
